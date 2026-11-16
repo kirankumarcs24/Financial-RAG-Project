@@ -1,0 +1,6 @@
+# Heavy optional dependencies for advanced parsing and evaluation
+docling
+paddleocr
+pytesseract
+FlagEmbedding
+ragas

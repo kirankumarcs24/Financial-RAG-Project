@@ -1,0 +1,14 @@
+# Core requirements for Structure-Aware Hybrid RAG
+pymupdf
+pdfplumber
+pandas
+qdrant-client
+sentence-transformers
+rank_bm25
+fastapi
+uvicorn
+pydantic
+python-dotenv
+pytest
+openai
+tiktoken
