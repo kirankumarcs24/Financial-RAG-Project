@@ -11,7 +11,7 @@ Project tracking and architectural decisions for Structure-Aware Hybrid RAG on I
 | Stage | Status | Description |
 |---|---|---|
 | **Ingestion** | **DONE** | Unified multimodal parsing (ICCA-RAG Alg. 1), digital text extraction (PyMuPDF), optional OCR fallback, table extraction (pdfplumber), metadata extraction, Gazette language detection/filtering, and line-level header/Devanagari cleaning. |
-| **Hierarchy** | **TODO** | Document tree structure extraction (Chapters, Sections, Subsections, Clauses) preserving regulatory hierarchy. |
+| **Hierarchy** | **DONE** | Document tree extraction (`Document -> Chapter/Part -> Section/Regulation/Paragraph -> Clause -> Sub-clause`) with domain-specific heading regex matchers for RBI, SEBI, and IRDAI. Output saved to `data/processed/hierarchy/{doc_id}_tree.json`. |
 | **Chunking** | **TODO** | Structure-aware chunking (500–800 tokens, 50–100 token overlap) preserving clause boundaries and context headers. |
 | **Table Processing** | **TODO** | Song et al. hierarchical node headers for tables (flattening rows into path-aware text representations). |
 | **Indexing** | **TODO** | Dual sparse (BM25) and dense (Qdrant with BAAI/bge-m3, HNSW) indexing with separate collections for text/tables/forms and active/withdrawn metadata filters. |
@@ -60,9 +60,13 @@ All commands run with the `.venv` Python environment:
   ```powershell
   C:\Mini_project\fin_reg_rag\.venv\Scripts\python.exe -m src.ingestion.run --input data/raw_pdfs
   ```
-- **Structure / Hierarchy Extraction** (Upcoming):
+- **Structure / Hierarchy Extraction**:
   ```powershell
-  C:\Mini_project\fin_reg_rag\.venv\Scripts\python.exe -m src.structure.run
+  C:\Mini_project\fin_reg_rag\.venv\Scripts\python.exe -m src.structure.run_hierarchy
+  ```
+- **Chunking Pipeline** (Upcoming):
+  ```powershell
+  C:\Mini_project\fin_reg_rag\.venv\Scripts\python.exe -m src.structure.run_chunking
   ```
 - **Indexing Pipeline** (Upcoming):
   ```powershell
