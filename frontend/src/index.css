@@ -1,0 +1,186 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-ivory text-gray-800 antialiased;
+    font-feature-settings: 'kern' 1, 'liga' 1, 'calt' 1;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply tracking-tight text-navy;
+  }
+
+  ::selection {
+    @apply bg-gold/20 text-navy;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-gold;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center gap-2 bg-navy text-white px-5 py-2.5 rounded
+           text-sm font-medium hover:bg-navy-light active:bg-navy-lighter
+           transition-colors duration-150
+           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center gap-2 border border-navy/20 text-navy bg-white
+           px-5 py-2.5 rounded text-sm font-medium
+           hover:bg-ivory-dark hover:border-navy/30 active:bg-ivory-darker
+           transition-colors duration-150
+           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center gap-2 text-navy/70 px-3 py-2 rounded
+           text-sm font-medium hover:text-navy hover:bg-navy/5
+           transition-colors duration-150;
+  }
+
+  .card {
+    @apply bg-white border border-gray-200/80 rounded-lg shadow-card;
+  }
+
+  .card-hover {
+    @apply bg-white border border-gray-200/80 rounded-lg shadow-card
+           hover:shadow-card-hover hover:border-gray-300/80 transition-all duration-200;
+  }
+
+  .section-label {
+    @apply text-xs font-semibold text-gold uppercase tracking-widest;
+  }
+
+  .section-heading {
+    @apply text-2xl font-semibold text-navy;
+  }
+
+  .meta-row {
+    @apply flex items-start gap-2 text-sm;
+  }
+
+  .meta-label {
+    @apply text-gray-400 font-medium min-w-[90px] shrink-0;
+  }
+
+  .meta-value {
+    @apply text-gray-700;
+  }
+
+  /* Gold left-border accent for highlighted sections */
+  .accent-left {
+    @apply border-l-2 border-gold pl-4;
+  }
+
+  /* Subtle divider */
+  .divider {
+    @apply border-t border-gray-100;
+  }
+}
+
+/* Answer prose typography */
+.answer-prose {
+  line-height: 1.8;
+  color: #2d3748;
+}
+
+.answer-prose p {
+  margin-bottom: 0.9em;
+}
+
+.answer-prose ul {
+  list-style-type: disc;
+  padding-left: 1.4em;
+  margin-bottom: 0.9em;
+}
+
+.answer-prose ol {
+  list-style-type: decimal;
+  padding-left: 1.4em;
+  margin-bottom: 0.9em;
+}
+
+.answer-prose li {
+  margin-bottom: 0.4em;
+}
+
+.answer-prose strong {
+  font-weight: 600;
+  color: #0f1f3d;
+}
+
+.answer-prose em {
+  font-style: italic;
+  color: #4a5568;
+}
+
+/* Citation tag styling inside answer prose */
+.citation-tag {
+  display: inline-flex;
+  align-items: center;
+  background: #f0f4ff;
+  color: #1a3260;
+  border: 1px solid #d6e0ff;
+  border-radius: 3px;
+  padding: 0 5px;
+  font-size: 0.72em;
+  font-weight: 600;
+  line-height: 1.6;
+  cursor: pointer;
+  margin: 0 1px;
+  vertical-align: baseline;
+  transition: background 0.15s, border-color 0.15s;
+  text-decoration: none;
+}
+
+.citation-tag:hover {
+  background: #d6e0ff;
+  border-color: #a3b8e0;
+}
+
+.citation-tag.highlighted {
+  background: #fdf6e3;
+  border-color: #d4af5a;
+  color: #8a6f2e;
+}
+
+/* Evidence chunk highlight animation */
+@keyframes chunk-highlight {
+  0%   { box-shadow: 0 0 0 3px rgba(184,150,62,0.5); }
+  100% { box-shadow: none; }
+}
+
+.chunk-highlighted {
+  animation: chunk-highlight 1.4s ease-out forwards;
+}
+
+/* Withdrawn document strikethrough (applied to title text only) */
+.withdrawn-title {
+  text-decoration-line: line-through;
+  text-decoration-color: #ef4444;
+  text-decoration-thickness: 1.5px;
+}
+
+/* Pipeline step connector dots */
+.pipeline-step::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -20px;
+  transform: translateY(-50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #b8963e;
+}

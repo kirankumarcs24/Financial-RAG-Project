@@ -34,6 +34,12 @@ class Settings(BaseModel):
     papers_dir: Path = BASE_DIR / "papers"
 
     # API Keys & DB Config
+    gemini_api_key: Optional[str] = Field(
+        default_factory=lambda: os.getenv("GEMINI_API_KEY", os.getenv("GOOGLE_API_KEY", ""))
+    )
+    gemini_model_name: str = Field(
+        default_factory=lambda: os.getenv("GEMINI_MODEL_NAME", "gemini-2.5-flash")
+    )
     openai_api_key: Optional[str] = Field(
         default_factory=lambda: os.getenv("OPENAI_API_KEY", "")
     )

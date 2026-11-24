@@ -1,0 +1,13 @@
+{
+  "timestamp": "2026-11-16T20:03:59.239079+00:00",
+  "model_name": "BAAI/bge-m3",
+  "model_loaded": true,
+  "fallback_used": false,
+  "embedding_dimensions": 1024,
+  "child_chunks_loaded": 2684,
+  "qdrant_total_points": 2684,
+  "collection_name": "financial_regulations_child_chunks",
+  "qdrant_path": "./data/qdrant_db",
+  "cpu_threads": 8,
+  "batch_size": 4
+}

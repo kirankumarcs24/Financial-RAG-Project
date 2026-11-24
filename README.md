@@ -71,10 +71,101 @@ Maintains dual index storage:
 Performs hybrid search combining dense similarity scores with BM25 keyword matching via Reciprocal Rank Fusion (RRF, default $k=60$) and reranks candidates (default top 25 down to top 5).
 
 ### 5. `src/generation`
-Handles query reformulation, strict prompt formatting with citation requirements (`doc ID`, `page`, `clause`), and enforces the required refusal string when context is insufficient.
+Grounded regulatory answer generation powered by Google Gen AI (`google-genai`, `gemini-2.5-flash`):
+- **Strict Grounding**: Context-only answering; exact refusal string when evidence is insufficient (`settings.insufficient_evidence_message`).
+- **Inline Citation Tags**: Generates structured citations (`[Citation: <chunk_id>]`).
+- **Multi-Attribute Citation Validation**: `CitationValidator` validates existence, `doc_id`, `regulator`, `status`, page range bounds, and section paths.
+- **Withdrawn Safeguards**: Strictly flags references to withdrawn regulations (e.g. RBI KYC 2016) and enforces document-level identification and non-current-law caveats.
+- **CLI**: Run with `python -m src.generation.run --query "When must banks perform Customer Due Diligence?" --regulator RBI`.
 
 ### 6. `src/api`
-FastAPI backend service exposing endpoints for query execution, document status filtering, citation drill-downs, and health checks.
+FastAPI backend with three endpoints, lazy-loaded retriever/generator, Pydantic validation, and configurable CORS:
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/health` | `GET` | Service readiness, index status, and Gemini configuration. Never exposes secrets. |
+| `/ask` | `POST` | Full RAG pipeline: retrieve → generate → validate citations. |
+| `/retrieve` | `POST` | Retrieve evidence chunks without LLM generation. |
+
+**Example — `GET /health`:**
+```bash
+curl http://localhost:8000/health
+```
+```json
+{
+  "status": "ok",
+  "version": "1.0.0",
+  "gemini_configured": true,
+  "gemini_model": "gemini-2.5-flash",
+  "bm25_index_exists": true,
+  "qdrant_db_exists": true,
+  "documents": ["irdai_pphi_2024_chunks.json", "rbi_kyc_commercial_banks_2025_chunks.json", ...],
+  "warnings": []
+}
+```
+
+**Example — `POST /ask`:**
+```bash
+curl -X POST http://localhost:8000/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question": "When must banks perform Customer Due Diligence?", "regulator": "RBI", "top_k": 5}'
+```
+```json
+{
+  "question": "When must banks perform Customer Due Diligence?",
+  "answer": "Banks must carry out CDD at account commencement [Citation: rbi_kyc_commercial_banks_2025_c_0042].",
+  "citations": [
+    {
+      "chunk_id": "rbi_kyc_commercial_banks_2025_c_0042",
+      "doc_id": "rbi_kyc_commercial_banks_2025",
+      "regulator": "RBI",
+      "title": "Reserve Bank of India (Know Your Customer) Directions, 2025",
+      "section_path": "Chapter IV / Section 15",
+      "page_start": 14,
+      "page_end": 15,
+      "status": "active",
+      "is_valid": true,
+      "validation_errors": []
+    }
+  ],
+  "abstained": false,
+  "is_fully_verified": true,
+  "citation_validation": {"total_citations": 1, "valid_citations": 1, "all_valid": true, ...},
+  "retrieved_chunk_ids": ["rbi_kyc_commercial_banks_2025_c_0042"],
+  "warnings": [],
+  "model_name": "gemini-2.5-flash",
+  "error": null
+}
+```
+
+**Example — `POST /retrieve`:**
+```bash
+curl -X POST http://localhost:8000/retrieve \
+  -H "Content-Type: application/json" \
+  -d '{"question": "SEBI disclosure obligations", "regulator": "SEBI", "top_k": 3}'
+```
+```json
+{
+  "question": "SEBI disclosure obligations",
+  "regulator_filter": "SEBI",
+  "include_withdrawn": false,
+  "total_retrieved": 3,
+  "chunks": [{"chunk_id": "...", "regulator": "SEBI", "title": "...", "status": "active", ...}]
+}
+```
+
+**Input validation:**
+- `question` — required, non-blank, max 2000 chars.
+- `regulator` — optional; must be `RBI`, `SEBI`, or `IRDAI` (case-insensitive).
+- `include_withdrawn` — boolean, default `false`; withdrawn documents excluded unless explicitly requested.
+- `top_k` — integer 1–25, default 5.
+
+**CORS:** Set `CORS_ALLOW_ORIGINS=http://localhost:3000` in `.env` for local React development. Default is empty (no cross-origin access).
+
+**Start the server:**
+```powershell
+.venv\Scripts\python.exe -m uvicorn src.api.main:app --reload --port 8000
+```
 
 ### 7. `src/evaluation`
 Provides testing harness for citation verification, retrieval recall, and faithfulness benchmarks.
@@ -119,7 +210,7 @@ Copy `.env.example` to `.env`:
 ```powershell
 Copy-Item .env.example .env
 ```
-Edit `.env` to supply your `OPENAI_API_KEY` (if using OpenAI LLMs or embeddings) and customize `QDRANT_PATH` if needed.
+Edit `.env` to supply `GEMINI_API_KEY` for generation and optionally `CORS_ALLOW_ORIGINS` for the React frontend. See `.env.example` for all variables.
 
 ### 6. Run Test Suite
 ```powershell
