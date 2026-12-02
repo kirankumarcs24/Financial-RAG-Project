@@ -7,7 +7,9 @@ abstention logic.
 
 import logging
 import os
-from typing import Any, List, Optional
+import re
+import time
+from typing import Any, Callable, List, Optional
 
 from google import genai
 from google.genai import types
@@ -24,6 +26,103 @@ from src.retrieval.hybrid_retriever import RetrievedChunk
 logger = logging.getLogger(__name__)
 
 
+def is_transient_error(exc: Exception) -> bool:
+    """Determine whether an exception represents a temporary, retryable condition.
+
+    Retryable conditions:
+        - HTTP 503 / UNAVAILABLE (upstream model experiencing high demand)
+        - HTTP 429 / RESOURCE_EXHAUSTED / Rate limits or quota delays
+        - HTTP 502 (Bad Gateway), HTTP 504 (Gateway Timeout)
+        - Network timeouts, connection resets, and transient transport errors
+
+    Non-retryable conditions:
+        - HTTP 400 (Bad Request / INVALID_ARGUMENT)
+        - HTTP 401 (UNAUTHENTICATED / Invalid API Key)
+        - HTTP 403 (PERMISSION_DENIED / Forbidden)
+        - HTTP 404 (NOT_FOUND / Model or resource not found)
+        - Configuration errors, client-side validation errors
+    """
+    # 1. Check numeric status codes if present on exception
+    status_code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if status_code in (400, 401, 403, 404):
+        return False
+
+    # 2. String markers that explicitly indicate non-retryable errors
+    err_str = str(exc).lower()
+    non_retryable_markers = (
+        "api_key_invalid",
+        "api key not valid",
+        "invalid api key",
+        "invalid_argument",
+        "permission_denied",
+        "permission denied",
+        "unauthenticated",
+        "not found",
+        "model not found",
+    )
+    if any(marker in err_str for marker in non_retryable_markers):
+        return False
+
+    # 3. Explicit retryable status codes
+    if status_code in (429, 500, 502, 503, 504):
+        return True
+
+    # 4. Built-in network and timeout exception classes
+    if isinstance(exc, (TimeoutError, ConnectionError, ConnectionResetError, ConnectionRefusedError)):
+        return True
+
+    # Type-name checks for third-party HTTP transport errors (e.g. httpx)
+    exc_type_name = type(exc).__name__
+    if any(net_name in exc_type_name for net_name in ("Timeout", "ConnectError", "NetworkError")):
+        return True
+
+    # 5. String markers indicating transient provider demand or network issues
+    transient_markers = (
+        "503",
+        "unavailable",
+        "high demand",
+        "temporarily unavailable",
+        "429",
+        "resource_exhausted",
+        "resource exhausted",
+        "rate limit",
+        "too many requests",
+        "quota exceeded",
+        "504",
+        "502",
+        "gateway timeout",
+        "bad gateway",
+        "deadline exceeded",
+        "timed out",
+        "timeout",
+        "connection reset",
+        "connection refused",
+        "try again later",
+    )
+    if any(marker in err_str for marker in transient_markers):
+        return True
+
+    return False
+
+
+def sanitize_error_message(msg: str, api_key: Optional[str] = None) -> str:
+    """Sanitize error messages so API keys and secret tokens are never exposed."""
+    if not msg:
+        return ""
+    sanitized = msg
+    if api_key and len(api_key) > 5:
+        sanitized = sanitized.replace(api_key, "[REDACTED_API_KEY]")
+    # Redact Google GenAI / Gemini API keys (standard AIzaSy... pattern)
+    sanitized = re.sub(r"AIza[0-9A-Za-z\-_]{35}", "[REDACTED_API_KEY]", sanitized)
+    # Redact query parameter or header patterns like key=... or api_key=...
+    sanitized = re.sub(
+        r"(?i)(key|api_key|token|secret|password)=([a-zA-Z0-9_\-]+)",
+        r"\1=[REDACTED]",
+        sanitized,
+    )
+    return sanitized
+
+
 class RegulatoryGenerator:
     """Generates strictly grounded regulatory answers with validated citations using Gemini."""
 
@@ -32,13 +131,19 @@ class RegulatoryGenerator:
         api_key: Optional[str] = None,
         model_name: Optional[str] = None,
         client: Optional[Any] = None,
+        max_retries: Optional[int] = None,
+        base_backoff_seconds: Optional[float] = None,
+        sleep_fn: Optional[Callable[[float], None]] = None,
     ) -> None:
         """Initialize the RegulatoryGenerator.
-        
+
         Args:
             api_key: Google Gemini API key. Defaults to GEMINI_API_KEY or GOOGLE_API_KEY.
-            model_name: Gemini model name (default: gemini-2.5-flash).
+            model_name: Gemini model name (default: gemini-3.8-flash).
             client: Optional injected GenAI client for testing.
+            max_retries: Maximum retries after initial attempt (default from settings: 2).
+            base_backoff_seconds: Base delay in seconds for exponential backoff (default from settings: 1.0).
+            sleep_fn: Optional sleep callable for test injection.
         """
         self.api_key = (
             api_key
@@ -48,9 +153,20 @@ class RegulatoryGenerator:
         self.model_name = (
             model_name
             or settings.gemini_model_name
-            or "gemini-2.5-flash"
+            or "gemini-3.8-flash"
         )
-        
+        self.max_retries = (
+            max_retries
+            if max_retries is not None
+            else getattr(settings, "gemini_max_retries", 2)
+        )
+        self.base_backoff_seconds = (
+            base_backoff_seconds
+            if base_backoff_seconds is not None
+            else getattr(settings, "gemini_retry_backoff_seconds", 1.0)
+        )
+        self._sleep_fn = sleep_fn if sleep_fn is not None else time.sleep
+
         if client is not None:
             self.client = client
             self.has_key = True
@@ -113,21 +229,82 @@ class RegulatoryGenerator:
                 model_name=self.model_name,
             )
 
-        # 3. Call Gemini
+        # 3. Call Gemini with controlled retries for transient provider/network errors
         prompt = build_generation_prompt(question, retrieved_chunks)
-        try:
-            config = types.GenerateContentConfig(
-                system_instruction=REGULATORY_SYSTEM_INSTRUCTION,
-                temperature=0.0,
+        config = types.GenerateContentConfig(
+            system_instruction=REGULATORY_SYSTEM_INSTRUCTION,
+            temperature=0.0,
+        )
+
+        raw_answer = ""
+        last_exc: Optional[Exception] = None
+        total_attempts = 1 + max(0, self.max_retries)
+
+        for attempt in range(total_attempts):
+            try:
+                response = self.client.models.generate_content(
+                    model=self.model_name,
+                    contents=prompt,
+                    config=config,
+                )
+                raw_answer = (response.text or "").strip()
+                last_exc = None
+                if attempt > 0:
+                    logger.info(
+                        "Gemini API generation succeeded on retry attempt %d/%d",
+                        attempt,
+                        self.max_retries,
+                    )
+                break
+            except Exception as exc:
+                last_exc = exc
+                is_transient = is_transient_error(exc)
+                sanitized_msg = sanitize_error_message(str(exc), self.api_key)
+
+                if is_transient and attempt < self.max_retries:
+                    delay = self.base_backoff_seconds * (2 ** attempt)
+                    logger.warning(
+                        "Gemini API transient error (attempt %d/%d): %s. Retrying in %.1fs...",
+                        attempt + 1,
+                        total_attempts,
+                        sanitized_msg,
+                        delay,
+                    )
+                    self._sleep_fn(delay)
+                    continue
+                else:
+                    if is_transient:
+                        logger.error(
+                            "Gemini API transient error persisted after %d retries (%d attempts): %s",
+                            self.max_retries,
+                            total_attempts,
+                            sanitized_msg,
+                        )
+                    else:
+                        logger.error(
+                            "Gemini API non-retryable error (attempt %d/%d): %s",
+                            attempt + 1,
+                            total_attempts,
+                            sanitized_msg,
+                        )
+                    break
+
+        if last_exc is not None:
+            sanitized_err = sanitize_error_message(str(last_exc), self.api_key)
+            is_transient = is_transient_error(last_exc)
+
+            if is_transient and self.max_retries > 0:
+                err_prefix = f"Gemini API temporarily unavailable after {self.max_retries} retries"
+            else:
+                err_prefix = "Gemini API call failed"
+
+            warning_msg = (
+                "Answer generation could not complete due to temporary AI model unavailability, "
+                "but relevant regulatory evidence chunks were successfully retrieved."
+                if is_transient
+                else "Answer generation failed, but relevant regulatory evidence chunks were successfully retrieved."
             )
-            response = self.client.models.generate_content(
-                model=self.model_name,
-                contents=prompt,
-                config=config,
-            )
-            raw_answer = (response.text or "").strip()
-        except Exception as exc:
-            logger.error("Failed to generate answer via Gemini API: %s", exc)
+
             return RegulatoryAnswer(
                 question=question,
                 answer="",
@@ -135,7 +312,8 @@ class RegulatoryGenerator:
                 is_fully_verified=False,
                 retrieved_chunk_ids=retrieved_ids,
                 model_name=self.model_name,
-                error=f"Gemini API call failed: {str(exc)}",
+                warnings=[warning_msg],
+                error=f"{err_prefix}: {sanitized_err}",
             )
 
         # 4. Check for model abstention

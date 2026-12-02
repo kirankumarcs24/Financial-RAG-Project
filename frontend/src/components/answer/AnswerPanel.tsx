@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, Cpu, Copy, Check } from 'lucide-react';
+import { AlertCircle, Copy, Check, Clock, RefreshCw } from 'lucide-react';
 import { ValidationBadge } from './ValidationBadge';
 import { CitationList } from './CitationList';
 import type { AskResponse } from '../../types/api';
@@ -8,11 +8,41 @@ interface AnswerPanelProps {
   response: AskResponse;
   onCitationClick?: (chunkId: string) => void;
   activeChunkId?: string | null;
+  onRetry?: () => void;
 }
 
-/**
- * Format markdown bold **text** and italic *text* into React elements.
- */
+type ErrorCategory = 'transient_availability' | 'configuration' | 'general';
+
+function categorizeError(err: string): ErrorCategory {
+  const lower = err.toLowerCase();
+  if (
+    lower.includes('api_key') ||
+    lower.includes('missing gemini') ||
+    lower.includes('unauthenticated') ||
+    lower.includes('permission_denied') ||
+    lower.includes('invalid api key') ||
+    lower.includes('401') ||
+    lower.includes('403')
+  ) {
+    return 'configuration';
+  }
+  if (
+    lower.includes('503') ||
+    lower.includes('unavailable') ||
+    lower.includes('high demand') ||
+    lower.includes('429') ||
+    lower.includes('rate limit') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota') ||
+    lower.includes('temporarily unavailable') ||
+    lower.includes('timeout') ||
+    lower.includes('deadline exceeded')
+  ) {
+    return 'transient_availability';
+  }
+  return 'general';
+}
+
 function formatInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[] {
   const tokenRegex = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
   const parts = text.split(tokenRegex);
@@ -21,14 +51,14 @@ function formatInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[
     const key = `${keyPrefix}-${idx}`;
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
-        <strong key={key} className="font-semibold text-navy">
+        <strong key={key} className="font-semibold text-sage-ink">
           {part.slice(2, -2)}
         </strong>
       );
     }
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
       return (
-        <em key={key} className="italic text-gray-700">
+        <em key={key} className="italic text-sage-support">
           {part.slice(1, -1)}
         </em>
       );
@@ -37,11 +67,6 @@ function formatInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[
   });
 }
 
-/**
- * Parses answer text that may contain [Citation: chunk_id] tags.
- * Returns an array of React nodes: plain text segments interleaved with
- * clickable citation buttons.
- */
 function parseAnswerWithCitations(
   text: string,
   citations: AskResponse['citations'],
@@ -52,7 +77,6 @@ function parseAnswerWithCitations(
   const nodes: React.ReactNode[] = [];
   let lastIndex = 0;
 
-  // Build an index number map: chunk_id -> position in citations array
   const indexMap = new Map<string, number>();
   citations.forEach((c, i) => {
     indexMap.set(c.chunk_id.trim().toLowerCase(), i + 1);
@@ -78,13 +102,13 @@ function parseAnswerWithCitations(
         key={`${chunkId}-${match.index}`}
         type="button"
         onClick={() => onCitationClick?.(citation?.chunk_id ?? chunkId)}
-        className={`citation-tag ${isActive ? 'highlighted ring-2 ring-gold/60' : ''} ${
-          isWithdrawn ? '!bg-amber-100 !border-amber-300 !text-amber-800' : ''
+        className={`citation-tag ${isActive ? 'highlighted' : ''} ${
+          isWithdrawn ? 'withdrawn-cit' : ''
         }`}
         title={
           isWithdrawn
-            ? `[${citNum}] WITHDRAWN document - historical reference only`
-            : `[${citNum}] ${chunkId} - click to view in evidence explorer`
+            ? `[${citNum}] Withdrawn regulation — historical reference only`
+            : `[${citNum}] Click to inspect source passage`
         }
       >
         [{citNum}]
@@ -101,7 +125,6 @@ function parseAnswerWithCitations(
   return nodes;
 }
 
-/** Render multi-paragraph text with inline markdown formatting. */
 function renderParagraphs(nodes: React.ReactNode[]): React.ReactNode[] {
   const result: React.ReactNode[] = [];
   let currentGroup: React.ReactNode[] = [];
@@ -109,7 +132,7 @@ function renderParagraphs(nodes: React.ReactNode[]): React.ReactNode[] {
   const flushCurrent = (idx: number) => {
     if (currentGroup.length === 0) return;
     result.push(
-      <p key={`para-${idx}`} className="mb-3.5 leading-relaxed text-gray-700">
+      <p key={`para-${idx}`} className="mb-4 leading-relaxed text-sage-body">
         {currentGroup}
       </p>,
     );
@@ -137,7 +160,7 @@ function renderParagraphs(nodes: React.ReactNode[]): React.ReactNode[] {
   return result;
 }
 
-export function AnswerPanel({ response, onCitationClick, activeChunkId }: AnswerPanelProps) {
+export function AnswerPanel({ response, onCitationClick, activeChunkId, onRetry }: AnswerPanelProps) {
   const {
     answer,
     citations,
@@ -146,13 +169,12 @@ export function AnswerPanel({ response, onCitationClick, activeChunkId }: Answer
     is_fully_verified,
     citation_validation,
     warnings,
-    model_name,
     error,
   } = response;
 
   const [copied, setCopied] = useState(false);
+  const errorCategory = useMemo(() => (error ? categorizeError(error) : null), [error]);
 
-  // Parse answer with clickable citation tags
   const parsedNodes = useMemo(
     () => parseAnswerWithCitations(answer, citations, onCitationClick, activeChunkId),
     [answer, citations, onCitationClick, activeChunkId],
@@ -161,89 +183,133 @@ export function AnswerPanel({ response, onCitationClick, activeChunkId }: Answer
 
   const handleCopyAnswer = () => {
     if (!answer) return;
-    navigator.clipboard.writeText(answer).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }).catch(() => {});
+    navigator.clipboard
+      .writeText(answer)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => {});
   };
 
   return (
-    <div className="card p-6 flex flex-col gap-5">
-      {/* Configuration / network error banner */}
+    <div className="surface-panel p-5 sm:p-7 flex flex-col gap-5">
+      {/* Header label */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="h-2 w-2 rounded-full bg-olive-light" />
+          <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-sage-support">
+            Regulatory Answer
+          </h3>
+        </div>
+
+        {!abstained && answer && (
+          <button
+            type="button"
+            onClick={handleCopyAnswer}
+            className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider
+                       text-sage-dim hover:text-sage-ink border border-charcoal-line bg-obsidian-soft
+                       px-2.5 py-1 rounded-sm transition-colors"
+            title="Copy answer text"
+          >
+            {copied ? <Check className="h-3.5 w-3.5 text-olive-light" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        )}
+      </div>
+
+      {/* Error banner */}
       {error && (
-        <div className="flex items-start gap-2.5 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
-          <AlertCircle className="h-4 w-4 text-red-600 mt-0.5 shrink-0" strokeWidth={2} />
-          <div>
-            <p className="text-sm font-semibold text-red-800">Configuration Error</p>
-            <p className="text-xs text-red-700 mt-0.5 leading-relaxed font-mono break-all">{error}</p>
+        <div className="flex flex-col gap-3 p-4 rounded-md border bg-warning-bg border-warning-border text-warning-text">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              {errorCategory === 'transient_availability' ? (
+                <Clock className="h-4 w-4 text-warning-text mt-0.5 shrink-0" strokeWidth={1.75} />
+              ) : (
+                <AlertCircle className="h-4 w-4 text-warning-text mt-0.5 shrink-0" strokeWidth={1.75} />
+              )}
+              <div>
+                <p className="text-sm font-serif font-semibold text-sage-ink">
+                  {errorCategory === 'transient_availability'
+                    ? 'Answer Service Temporarily Busy'
+                    : errorCategory === 'configuration'
+                    ? 'Answer Generation Unavailable'
+                    : 'Unable to Prepare Synthesized Answer'}
+                </p>
+                <p className="text-xs mt-1 leading-relaxed text-warning-text/90">
+                  {errorCategory === 'transient_availability'
+                    ? 'The regulatory answer service is currently experiencing high demand. Please retry in a moment. Relevant source passages from official documents remain available alongside this panel.'
+                    : 'A synthesized answer could not be generated right now. The relevant source passages retrieved from official documents remain visible for your review.'}
+                </p>
+              </div>
+            </div>
+
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="btn-olive-secondary px-3 py-1.5 text-[11px] shrink-0"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Retry
+              </button>
+            )}
           </div>
         </div>
       )}
 
-      {/* General warnings (e.g. withdrawn document included) */}
+      {/* General warnings */}
       {warnings.length > 0 && (
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           {warnings.map((w, i) => (
             <div
               key={i}
-              className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded px-3 py-2"
+              className="flex items-start gap-2.5 bg-warning-bg/70 border border-warning-border p-3 rounded-md"
             >
-              <span className="text-amber-600 text-xs font-bold mt-0.5">⚠️</span>
-              <p className="text-xs text-amber-800 leading-relaxed">{w}</p>
+              <span className="text-warning-text text-[11px] font-mono font-semibold uppercase tracking-wider shrink-0 mt-0.5">
+                Notice
+              </span>
+              <p className="text-xs text-warning-text/90 leading-relaxed">{w}</p>
             </div>
           ))}
         </div>
       )}
 
-      {/* Validation status */}
-      <ValidationBadge
-        isFullyVerified={is_fully_verified}
-        abstained={abstained}
-        validation={citation_validation}
-      />
+      {/* Source verification status */}
+      {(!error || answer || abstained) && (
+        <ValidationBadge
+          isFullyVerified={is_fully_verified}
+          abstained={abstained}
+          validation={citation_validation}
+        />
+      )}
 
-      {/* Answer body */}
+      {/* Grounded Answer Prose */}
       {!abstained && answer && (
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="section-heading text-lg">Grounded Answer</h2>
-            <button
-              type="button"
-              onClick={handleCopyAnswer}
-              className="inline-flex items-center gap-1 text-xs text-navy/70 hover:text-navy border border-navy/15 rounded px-2.5 py-1 hover:bg-navy/5 transition-colors"
-              title="Copy complete answer text"
-            >
-              {copied ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? 'Copied' : 'Copy Answer'}
-            </button>
-          </div>
-          <div className="answer-prose text-gray-800 text-[0.95rem] bg-white rounded-lg p-1">
-            {paragraphs}
-          </div>
+        <div className="answer-prose bg-obsidian-soft/80 border border-charcoal-line rounded-md p-4 sm:p-5">
+          {paragraphs}
         </div>
       )}
 
-      {/* Abstention message when no inline answer */}
+      {/* Abstention explanation */}
       {abstained && abstention_reason && !answer && (
-        <div className="text-sm text-gray-600 italic bg-amber-50/50 p-4 rounded border border-amber-100">
+        <div className="text-sm text-sage-support italic bg-obsidian-soft p-4 border border-charcoal-line rounded-md leading-relaxed">
           {abstention_reason}
         </div>
       )}
 
-      {/* Citations */}
+      {/* Numbered Citations & Document References */}
       <CitationList
         citations={citations}
         onCitationClick={onCitationClick}
         activeChunkId={activeChunkId}
       />
 
-      {/* Model attribution */}
-      {model_name && (
-        <div className="pt-3 border-t border-gray-100 flex items-center gap-1.5 text-[10px] text-gray-400">
-          <Cpu className="h-3 w-3" strokeWidth={1.5} />
-          Model: {model_name} · Answers grounded in indexed regulatory provisions · Verify against official gazettes.
-        </div>
-      )}
+      {/* Simple User Disclaimer */}
+      <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-sage-dim">
+        <span>Answers are synthesized solely from retrieved regulatory passages.</span>
+        <span>Always verify against official regulator publications.</span>
+      </div>
     </div>
   );
 }

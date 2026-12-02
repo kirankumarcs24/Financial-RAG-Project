@@ -1,144 +1,123 @@
 import React from 'react';
-import { CheckCircle2, XCircle, AlertTriangle, ExternalLink } from 'lucide-react';
-import { Badge } from '../ui/Badge';
+import { ShieldCheck, FileWarning, ArrowUpRight } from 'lucide-react';
 import type { CitationResponse } from '../../types/api';
 
 interface CitationListProps {
   citations: CitationResponse[];
-  /** Called when a citation is clicked — scroll evidence panel to that chunk */
   onCitationClick?: (chunkId: string) => void;
-  /** Currently highlighted chunk ID */
   activeChunkId?: string | null;
 }
-
-function CitationStatus({ citation }: { citation: CitationResponse }) {
-  if (citation.status === 'withdrawn') {
-    return (
-      <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 font-medium">
-        <AlertTriangle className="h-3 w-3" strokeWidth={2} />
-        Withdrawn — historical reference only
-      </span>
-    );
-  }
-  if (citation.is_valid) {
-    return (
-      <span className="inline-flex items-center gap-1 text-[10px] text-green-700 font-medium">
-        <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
-        Citation verified against chunk metadata
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 text-[10px] text-red-700 font-medium">
-      <XCircle className="h-3 w-3" strokeWidth={2} />
-      Citation unverified / metadata mismatch
-    </span>
-  );
-}
-
-const REGULATOR_BADGE: Record<string, 'blue' | 'green' | 'navy'> = {
-  RBI: 'blue',
-  SEBI: 'green',
-  IRDAI: 'navy',
-};
 
 export function CitationList({ citations, onCitationClick, activeChunkId }: CitationListProps) {
   if (citations.length === 0) return null;
 
   return (
-    <div className="mt-6">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
-          Evidence Citations ({citations.length})
-        </h3>
-        <span className="text-[10px] text-gray-400">
-          Click any citation to view provision text in explorer
+    <div className="mt-5 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+        <h4 className="text-xs font-mono font-semibold text-sage-support uppercase tracking-wider">
+          Citations &amp; Document References ({citations.length})
+        </h4>
+        <span className="text-[11px] text-sage-dim">
+          Select a reference to highlight its source passage
         </span>
       </div>
+
       <ol className="space-y-2.5">
         {citations.map((cit, idx) => {
           const isActive = activeChunkId?.trim().toLowerCase() === cit.chunk_id.trim().toLowerCase();
           const isWithdrawn = cit.status === 'withdrawn';
 
           return (
-            <li key={cit.chunk_id}>
+            <li key={`${cit.chunk_id}-${idx}`}>
               <button
                 type="button"
                 onClick={() => onCitationClick?.(cit.chunk_id)}
-                className={`
-                  w-full text-left rounded-lg border p-3.5 transition-all duration-150
-                  ${isWithdrawn
-                    ? 'bg-amber-50/70 border-amber-300 hover:border-amber-400'
+                className={`w-full text-left p-3.5 rounded-md border transition-all duration-150 ${
+                  isWithdrawn
+                    ? isActive
+                      ? 'bg-warning-bg border-warning-text/70'
+                      : 'bg-warning-bg/60 border-warning-border hover:border-warning-text/60'
                     : isActive
-                    ? 'bg-navy-50/60 border-navy/30 ring-2 ring-gold/40 shadow-card'
-                    : 'bg-white border-gray-200 hover:border-gray-300 hover:shadow-card'}
-                `}
+                    ? 'bg-charcoal-elevated border-olive'
+                    : 'bg-obsidian-soft border-charcoal-line hover:border-charcoal-ink hover:bg-charcoal-elevated'
+                }`}
               >
                 <div className="flex items-start gap-3">
-                  {/* Citation number */}
                   <span
-                    className={`
-                      flex-none h-5 w-5 rounded-full flex items-center justify-center
-                      text-[10px] font-bold mt-0.5
-                      ${isWithdrawn ? 'bg-amber-200 text-amber-800' : 'bg-navy text-white'}
-                    `}
+                    className={`flex-none h-6 w-6 rounded-sm border text-[11px] font-mono font-semibold flex items-center justify-center mt-0.5 ${
+                      isWithdrawn
+                        ? 'border-warning-border text-warning-text bg-obsidian'
+                        : isActive
+                        ? 'border-olive bg-olive text-obsidian'
+                        : 'border-charcoal-line bg-charcoal text-sage-support'
+                    }`}
                   >
-                    {idx + 1}
+                    [{idx + 1}]
                   </span>
 
                   <div className="flex-1 min-w-0">
-                    {/* Title */}
                     <div className="flex items-start justify-between gap-2">
                       <p
-                        className={`text-sm font-semibold leading-snug ${
-                          isWithdrawn ? 'text-amber-900' : 'text-navy'
+                        className={`text-sm font-serif font-medium leading-snug ${
+                          isWithdrawn ? 'text-warning-text' : 'text-sage-ink'
                         }`}
                       >
-                        {isWithdrawn ? (
-                          <span>
-                            <span className="withdrawn-title">{cit.title}</span>
-                            <span className="ml-1.5 text-amber-700 font-bold text-[10px] not-italic">
-                              [WITHDRAWN]
-                            </span>
+                        {cit.title}
+                        {isWithdrawn && (
+                          <span className="ml-2 inline-block text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-sm bg-obsidian border border-warning-border text-warning-text">
+                            Withdrawn — Historical Reference
                           </span>
-                        ) : (
-                          cit.title
                         )}
                       </p>
-                      <ExternalLink className="h-3.5 w-3.5 text-gray-400 shrink-0 mt-0.5" strokeWidth={1.5} />
+                      <ArrowUpRight className="h-3.5 w-3.5 text-sage-dim shrink-0 mt-0.5" strokeWidth={1.5} />
                     </div>
 
-                    {/* Meta row */}
-                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                      <Badge variant={REGULATOR_BADGE[cit.regulator] ?? 'gray'} size="xs">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1.5 text-[11px] font-mono text-sage-dim">
+                      <span className="px-1.5 py-0.5 rounded-sm border border-charcoal-line bg-charcoal text-sage-support font-semibold">
                         {cit.regulator}
-                      </Badge>
+                      </span>
                       {cit.reference_number && (
-                        <span className="text-[10px] text-gray-500 font-mono bg-gray-50 px-1 rounded">
+                        <span className="text-sage-support truncate max-w-[260px]">
                           {cit.reference_number}
                         </span>
                       )}
-                      <span className="text-[10px] text-gray-400">
-                        pp. {cit.page_start}–{cit.page_end}
+                      <span>·</span>
+                      <span className="text-sage-body font-medium">
+                        {cit.page_start === cit.page_end
+                          ? `Page ${cit.page_start}`
+                          : `Pages ${cit.page_start}–${cit.page_end}`}
                       </span>
                     </div>
 
-                    {/* Section path */}
-                    <p className="text-[11px] text-gray-600 mt-1 leading-snug font-medium">
+                    <p className="text-xs text-sage-dim mt-1.5 leading-snug">
+                      <span className="text-sage-support font-mono mr-1">§</span>
                       {cit.section_path}
-                      {cit.clause && <span className="ml-1 text-gray-400">· Clause {cit.clause}</span>}
+                      {cit.clause && <span className="ml-1.5 text-sage-support">· Clause {cit.clause}</span>}
                     </p>
 
-                    {/* Validation status */}
-                    <div className="mt-2">
-                      <CitationStatus citation={cit} />
+                    <div className="mt-2 text-[10px] font-mono">
+                      {isWithdrawn ? (
+                        <span className="inline-flex items-center gap-1 text-warning-text">
+                          <FileWarning className="h-3 w-3" strokeWidth={1.75} />
+                          Superseded directive — not active regulation
+                        </span>
+                      ) : cit.is_valid ? (
+                        <span className="inline-flex items-center gap-1 text-olive-light">
+                          <ShieldCheck className="h-3 w-3" strokeWidth={1.75} />
+                          Source verified
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-warning-text">
+                          <FileWarning className="h-3 w-3" strokeWidth={1.75} />
+                          Source verification incomplete
+                        </span>
+                      )}
                     </div>
 
-                    {/* Validation errors */}
                     {cit.validation_errors.length > 0 && (
-                      <ul className="mt-1.5 space-y-0.5 bg-red-50 p-2 rounded border border-red-200">
+                      <ul className="mt-2 space-y-0.5 bg-obsidian/70 p-2 border border-warning-border/70 rounded-sm">
                         {cit.validation_errors.map((err, i) => (
-                          <li key={i} className="text-[10px] text-red-700">
+                          <li key={i} className="text-[10px] font-mono text-warning-text">
                             • {err}
                           </li>
                         ))}

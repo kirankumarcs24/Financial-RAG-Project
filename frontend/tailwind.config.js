@@ -1,50 +1,71 @@
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url)).replace(/\\/g, '/');
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
+    `${__dirname}/index.html`,
+    `${__dirname}/src/**/*.{js,ts,jsx,tsx}`,
     './index.html',
     './src/**/*.{js,ts,jsx,tsx}',
   ],
   theme: {
     extend: {
       colors: {
-        navy: {
-          DEFAULT: '#0f1f3d',
-          light: '#1a3260',
-          lighter: '#243b6e',
-          50: '#f0f4ff',
-          100: '#d6e0ff',
+        // Core Deep Black & Subtle Charcoal Surfaces
+        obsidian: {
+          DEFAULT: '#080808',
+          soft: '#0B0B0B',
         },
-        ivory: {
-          DEFAULT: '#f5f0e8',
-          dark: '#ede6d6',
-          darker: '#e0d5c0',
+        charcoal: {
+          DEFAULT: '#111111',
+          elevated: '#171717',
+          hover: '#1D1D1D',
+          line: '#242424',
+          ink: '#414141',
         },
-        gold: {
-          DEFAULT: '#b8963e',
-          light: '#d4af5a',
-          muted: '#8a6f2e',
-          pale: '#fdf6e3',
+        // Refined Monochrome Greys (contrast-calibrated for #080808)
+        sage: {
+          ink: '#E2E2E2',      // Primary legible headline/emphasis on #080808
+          body: '#C6C6C6',     // Comfortable long-form reading text
+          support: '#A0A0A0',  // Supporting text (#A0A0A0)
+          dim: '#858585',      // Secondary text (#858585)
+          muted: '#5E5E5E',    // Ultra-muted metadata
+        },
+        // Restrained Olive Accents (used sparingly for interactive cues)
+        olive: {
+          DEFAULT: '#858D54',
+          light: '#9BA36B',
+          bright: '#B2BA84',
+          muted: '#656C40',
+          border: '#2B2E24',
+          wash: '#151711',
+        },
+        // Muted Warning Palette for Withdrawn Regulations
+        warning: {
+          bg: '#1A1311',
+          border: '#57362B',
+          text: '#D89B86',
+          muted: '#A87361',
         },
       },
       fontFamily: {
+        serif: ['Newsreader', 'Georgia', 'Cambria', 'serif'],
         sans: ['Inter', 'system-ui', 'sans-serif'],
-        serif: ['Georgia', 'Cambria', 'serif'],
+        mono: ['JetBrains Mono', 'Menlo', 'Courier New', 'monospace'],
       },
       boxShadow: {
-        card: '0 1px 3px rgba(15,31,61,0.07), 0 1px 2px rgba(15,31,61,0.05)',
-        'card-hover': '0 4px 16px rgba(15,31,61,0.11), 0 2px 4px rgba(15,31,61,0.07)',
-        panel: '0 2px 10px rgba(15,31,61,0.09)',
-        inset: 'inset 0 1px 3px rgba(15,31,61,0.08)',
+        panel: '0 10px 32px rgba(0, 0, 0, 0.5)',
+        card: '0 2px 14px rgba(0, 0, 0, 0.4)',
+        subtle: '0 1px 0 rgba(255, 255, 255, 0.04)',
       },
-      typography: {
-        DEFAULT: {
-          css: {
-            color: '#2d3748',
-            lineHeight: '1.75',
-          },
-        },
+      letterSpacing: {
+        masthead: '0.18em',
+        editorial: '0.06em',
       },
     },
   },
   plugins: [],
-}
+};

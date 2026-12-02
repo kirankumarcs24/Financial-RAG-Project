@@ -1,72 +1,88 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
 import { Scale, ExternalLink } from 'lucide-react';
+import { SECTIONS, scrollToSection, type SectionId } from '../../hooks/useActiveSection';
 
-export function Footer() {
+interface FooterProps {
+  onNavigateSection?: (id: SectionId) => void;
+}
+
+export function Footer({ onNavigateSection }: FooterProps) {
+  const handleNav = (id: SectionId) => {
+    if (onNavigateSection) {
+      onNavigateSection(id);
+    } else {
+      scrollToSection(id);
+    }
+  };
+
   return (
-    <footer className="bg-navy border-t border-white/8 mt-auto">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {/* Brand */}
-          <div>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="flex items-center justify-center h-7 w-7 rounded bg-gold/15 border border-gold/20">
-                <Scale className="h-3.5 w-3.5 text-gold-light" strokeWidth={1.5} />
+    <footer className="bg-obsidian-soft text-sage-support pt-16 pb-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-10">
+          {/* Brand Colophon — Preserved Logo & Wordmark */}
+          <div className="md:col-span-2">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="flex items-center justify-center h-9 w-9 border border-charcoal-line bg-charcoal text-sage-support rounded-sm">
+                <Scale className="h-4 w-4" strokeWidth={1.5} />
               </div>
-              <span className="text-white font-semibold">
-                Regu<span className="text-gold-light">Lens</span>
-              </span>
+              <div>
+                <span className="font-serif text-xl font-bold tracking-tight text-sage-ink leading-none">
+                  Regu<span className="text-olive-light font-normal italic">Lens</span>
+                </span>
+                <span className="block text-[9px] font-sans uppercase tracking-masthead text-sage-dim mt-0.5">
+                  Indian Financial Regulatory Intelligence
+                </span>
+              </div>
             </div>
-            <p className="text-white/45 text-xs leading-relaxed">
-              Structure-Aware Hybrid Retrieval-Augmented Generation
-              for Indian Financial Regulatory Question Answering.
+            <p className="text-sage-dim text-xs leading-relaxed max-w-md mt-3">
+              Clear, source-supported insights across official Indian financial regulations from RBI, SEBI, and IRDAI.
+              Built to make complex regulatory rules easier to navigate and verify.
             </p>
-            <p className="text-white/30 text-xs mt-2">Academic research prototype.</p>
           </div>
 
-          {/* Navigate */}
+          {/* Section Navigation */}
           <div>
-            <p className="text-white/40 text-[10px] font-semibold uppercase tracking-widest mb-3">Navigate</p>
-            <ul className="space-y-1.5">
-              {[
-                ['/', 'Home'],
-                ['/ask', 'Ask ReguLens'],
-                ['/library', 'Document Library'],
-                ['/how-it-works', 'How It Works'],
-                ['/about', 'About'],
-              ].map(([to, label]) => (
-                <li key={to}>
-                  <Link
-                    to={to}
-                    className="text-white/55 hover:text-white/90 text-sm transition-colors"
+            <p className="text-sage-support text-[10px] font-mono font-semibold uppercase tracking-widest mb-3">
+              Sections
+            </p>
+            <ul className="space-y-2">
+              {SECTIONS.map((sec) => (
+                <li key={sec.id}>
+                  <a
+                    href={`#${sec.id}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleNav(sec.id);
+                    }}
+                    className="text-sage-dim hover:text-olive-light text-xs tracking-wide transition-colors"
                   >
-                    {label}
-                  </Link>
+                    {sec.label}
+                  </a>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* Regulators */}
+          {/* Official Regulators */}
           <div>
-            <p className="text-white/40 text-[10px] font-semibold uppercase tracking-widest mb-3">
-              Official Sources
+            <p className="text-sage-support text-[10px] font-mono font-semibold uppercase tracking-widest mb-3">
+              Official Authorities
             </p>
-            <ul className="space-y-1.5">
+            <ul className="space-y-2">
               {[
                 ['Reserve Bank of India', 'https://www.rbi.org.in'],
-                ['Securities and Exchange Board', 'https://www.sebi.gov.in'],
-                ['Insurance Regulatory Authority', 'https://www.irdai.gov.in'],
+                ['Securities and Exchange Board of India', 'https://www.sebi.gov.in'],
+                ['Insurance Regulatory and Development Authority', 'https://www.irdai.gov.in'],
               ].map(([label, href]) => (
                 <li key={href}>
                   <a
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-white/55 hover:text-white/90 text-sm transition-colors"
+                    className="inline-flex items-center gap-1.5 text-sage-dim hover:text-olive-light text-xs transition-colors"
                   >
                     {label}
-                    <ExternalLink className="h-3 w-3 opacity-50" />
+                    <ExternalLink className="h-3 w-3 opacity-60 shrink-0" />
                   </a>
                 </li>
               ))}
@@ -74,11 +90,12 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-8 pt-6 border-t border-white/8">
-          <p className="text-white/25 text-xs text-center leading-relaxed">
-            ReguLens is an independent academic prototype. Answers are generated by AI and must not be
-            treated as legal advice or as an official interpretation from RBI, SEBI or IRDAI.
-            Always consult authoritative regulatory sources and qualified legal professionals.
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-sage-dim">
+          <p>
+            Independent academic research prototype · Not legal advice · Not affiliated with RBI, SEBI, or IRDAI.
+          </p>
+          <p className="font-mono text-sage-muted">
+            Verify important decisions against official regulator publications.
           </p>
         </div>
       </div>

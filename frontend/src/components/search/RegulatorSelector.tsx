@@ -2,18 +2,11 @@ import React from 'react';
 import type { RegulatorFilter } from '../../types/api';
 
 const OPTIONS: { value: RegulatorFilter; label: string }[] = [
-  { value: 'ALL',   label: 'All Regulators' },
-  { value: 'RBI',   label: 'RBI' },
-  { value: 'SEBI',  label: 'SEBI' },
+  { value: 'ALL', label: 'All Authorities' },
+  { value: 'RBI', label: 'RBI' },
+  { value: 'SEBI', label: 'SEBI' },
   { value: 'IRDAI', label: 'IRDAI' },
 ];
-
-const ACTIVE_COLORS: Record<string, string> = {
-  ALL:   'bg-navy text-white border-navy',
-  RBI:   'bg-blue-700 text-white border-blue-700',
-  SEBI:  'bg-emerald-700 text-white border-emerald-700',
-  IRDAI: 'bg-violet-700 text-white border-violet-700',
-};
 
 interface RegulatorSelectorProps {
   value: RegulatorFilter;
@@ -23,10 +16,11 @@ interface RegulatorSelectorProps {
 export function RegulatorSelector({ value, onChange }: RegulatorSelectorProps) {
   return (
     <fieldset>
-      <legend className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
-        Regulator
-      </legend>
-      <div className="flex flex-wrap gap-2">
+      <legend className="sr-only">Filter by regulatory authority</legend>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-mono uppercase tracking-wider text-sage-dim mr-1">
+          Authority:
+        </span>
         {OPTIONS.map((opt) => {
           const isActive = value === opt.value;
           return (
@@ -35,12 +29,11 @@ export function RegulatorSelector({ value, onChange }: RegulatorSelectorProps) {
               type="button"
               onClick={() => onChange(opt.value)}
               aria-pressed={isActive}
-              className={`
-                px-3 py-1 rounded text-xs font-semibold border transition-all duration-150
-                ${isActive
-                  ? ACTIVE_COLORS[opt.value]
-                  : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300 hover:text-gray-900'}
-              `}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors duration-150 ${
+                isActive
+                  ? 'bg-charcoal-elevated border-olive text-sage-ink'
+                  : 'bg-obsidian border-charcoal-line text-sage-dim hover:border-charcoal-ink hover:text-sage-support'
+              }`}
             >
               {opt.label}
             </button>

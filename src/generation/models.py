@@ -87,7 +87,7 @@ class RegulatoryAnswer(BaseModel):
         description="Advisory warnings (e.g., withdrawn documents, low confidence)",
     )
     model_name: str = Field(
-        default="gemini-2.5-flash",
+        default="gemini-3.8-flash",
         description="Model name used for generation",
     )
     error: Optional[str] = Field(

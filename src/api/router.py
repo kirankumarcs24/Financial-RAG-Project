@@ -10,6 +10,7 @@ main.py call these functions and raise HTTPException on error.
 """
 
 import logging
+import os
 from pathlib import Path
 from typing import List, Optional
 
@@ -34,7 +35,10 @@ logger = logging.getLogger(__name__)
 
 def handle_health() -> HealthResponse:
     """Business logic for GET /health."""
-    api_key = settings.gemini_api_key or ""
+    api_key = (
+        settings.gemini_api_key
+        or os.getenv("GEMINI_API_KEY", os.getenv("GOOGLE_API_KEY", ""))
+    )
     gemini_configured = bool(api_key.strip())
 
     bm25_dir = settings.base_dir / "data" / "bm25_index"
@@ -67,7 +71,7 @@ def handle_health() -> HealthResponse:
     return HealthResponse(
         status=overall,
         gemini_configured=gemini_configured,
-        gemini_model=settings.gemini_model_name,
+        gemini_model=settings.gemini_model_name or os.getenv("GEMINI_MODEL_NAME", "gemini-3.8-flash"),
         bm25_index_exists=bm25_ok,
         qdrant_db_exists=qdrant_ok,
         documents=chunk_files,

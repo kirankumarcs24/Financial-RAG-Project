@@ -1,0 +1,684 @@
+{
+  "benchmark_name": "ReguLens Indian Financial Regulatory Evaluation Benchmark",
+  "version": "1.0.0",
+  "description": "Manually curated and source-verified evaluation dataset for structure-aware hybrid RAG across RBI, SEBI, and IRDAI.",
+  "total_test_cases": 25,
+  "category_counts": {
+    "rbi_kyc_2025": 6,
+    "sebi_lodr_2024": 6,
+    "irdai_pphi_2024": 6,
+    "out_of_domain_abstention": 4,
+    "historical_withdrawn_2016": 3
+  },
+  "status_counts": {
+    "verified": 25,
+    "needs_review": 0
+  },
+  "action_counts": {
+    "answer": 18,
+    "abstain": 4,
+    "historical_only": 3
+  },
+  "test_cases": [
+    {
+      "id": "TC-RBI-001",
+      "category": "rbi_kyc_2025",
+      "regulator": "RBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "What is the required frequency for periodic KYC updation for high-risk, medium-risk, and low-risk customers under RBI KYC Directions 2025?",
+      "ground_truth_answer": "Under Chapter VI, Section 42(1), banks must carry out periodic KYC updation at least once in every two years for high-risk customers, once in every eight years for medium-risk customers, and once in every ten years for low-risk customers from the date of opening of the account or last KYC updation.",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_commercial_banks_2025#c313"
+      ],
+      "document_references": [
+        {
+          "doc_id": "rbi_kyc_commercial_banks_2025",
+          "title": "Reserve Bank of India (Commercial Banks – Know Your Customer) Directions, 2025",
+          "reference_number": "RBI/DOR/2025-26/169",
+          "section_path": "Chapter VI > E. On-going Due Dilig... > 42 Updation / Periodi... > (1)",
+          "clause": "(1)",
+          "page_start": 41,
+          "page_end": 41,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Direct numerical threshold defined in Chapter VI, paragraph 42(1)."
+    },
+    {
+      "id": "TC-RBI-002",
+      "category": "rbi_kyc_2025",
+      "regulator": "RBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "Which documents qualify as Officially Valid Documents (OVD) for customer identification under RBI KYC Directions 2025?",
+      "ground_truth_answer": "An Officially Valid Document (OVD) means passport, driving licence, proof of possession of Aadhaar number, Voter's Identity Card issued by the Election Commission of India, job card issued by NREGA duly signed by an officer of the State Government, and letter issued by the National Population Register containing details of name and address.",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_commercial_banks_2025#c36"
+      ],
+      "document_references": [
+        {
+          "doc_id": "rbi_kyc_commercial_banks_2025",
+          "title": "Reserve Bank of India (Commercial Banks – Know Your Customer) Directions, 2025",
+          "reference_number": "RBI/DOR/2025-26/169",
+          "section_path": "Chapter I > C. Definitions > (e) > (xiv)",
+          "clause": "(xiv)",
+          "page_start": 8,
+          "page_end": 8,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Statutory exhaustive list specified in Chapter I, definition (e)(xiv)."
+    },
+    {
+      "id": "TC-RBI-003",
+      "category": "rbi_kyc_2025",
+      "regulator": "RBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "What ownership percentage constitutes a controlling ownership interest for determining the Beneficial Owner of a company under RBI KYC Directions 2025?",
+      "ground_truth_answer": "For a customer that is a company, controlling ownership interest is defined as ownership of or entitlement to more than 10 percent of the shares or capital or profits of the company.",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_commercial_banks_2025#c19"
+      ],
+      "document_references": [
+        {
+          "doc_id": "rbi_kyc_commercial_banks_2025",
+          "title": "Reserve Bank of India (Commercial Banks – Know Your Customer) Directions, 2025",
+          "reference_number": "RBI/DOR/2025-26/169",
+          "section_path": "Chapter I > C. Definitions > (a)",
+          "clause": "(a)",
+          "page_start": 5,
+          "page_end": 5,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Explicit percentage threshold in Chapter I, definition (a) of Beneficial Owner."
+    },
+    {
+      "id": "TC-RBI-004",
+      "category": "rbi_kyc_2025",
+      "regulator": "RBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "What additional measures must a bank take before establishing a banking relationship with Politically Exposed Persons (PEPs) under RBI KYC Directions 2025?",
+      "ground_truth_answer": "Apart from normal CDD, the bank must have appropriate risk management systems to determine if the customer or beneficial owner is a PEP, take reasonable measures to establish the source of funds and wealth, obtain senior management approval before opening or continuing the relationship, and subject the account to enhanced ongoing monitoring.",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_commercial_banks_2025#c341"
+      ],
+      "context_parent_chunk_ids": [
+        "rbi_kyc_commercial_banks_2025#p340"
+      ],
+      "document_references": [
+        {
+          "doc_id": "rbi_kyc_commercial_banks_2025",
+          "title": "Reserve Bank of India (Commercial Banks – Know Your Customer) Directions, 2025",
+          "reference_number": "RBI/DOR/2025-26/169",
+          "section_path": "Chapter VI > F. Enhanced and Simpl... > 45 Accounts of Politi... > (1) > (i)",
+          "clause": "(i)",
+          "page_start": 47,
+          "page_end": 47,
+          "lifecycle_status": "active"
+        },
+        {
+          "doc_id": "rbi_kyc_commercial_banks_2025",
+          "parent_chunk_id": "rbi_kyc_commercial_banks_2025#p340",
+          "title": "Reserve Bank of India (Commercial Banks – Know Your Customer) Directions, 2025",
+          "reference_number": "RBI/DOR/2025-26/169",
+          "section_path": "Chapter VI > F. Enhanced and Simpl... > 45 Accounts of Politi...",
+          "clause": "45",
+          "page_start": 47,
+          "page_end": 47,
+          "lifecycle_status": "active",
+          "role": "contextual_parent"
+        }
+      ],
+      "rationale": "Enhanced due diligence mandates in Chapter VI, Section 45. Searchable child chunk c341 is the indexed entry point; parent p340 provides contextual evidence."
+    },
+    {
+      "id": "TC-RBI-005",
+      "category": "rbi_kyc_2025",
+      "regulator": "RBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "Where must V-CIP data recordings be stored, and how must international/spoofed connections be handled under RBI KYC Directions 2025?",
+      "ground_truth_answer": "Under Section 27, the bank must store the entire data and recordings of V-CIP in a system or systems located in India (Section 27(3)(i)), and the V-CIP infrastructure/application must be capable of preventing connections from IP addresses outside India or from spoofed IP addresses (Section 27(1)(iii)).",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_commercial_banks_2025#c211",
+        "rbi_kyc_commercial_banks_2025#c237"
+      ],
+      "document_references": [
+        {
+          "doc_id": "rbi_kyc_commercial_banks_2025",
+          "title": "Reserve Bank of India (Commercial Banks – Know Your Customer) Directions, 2025",
+          "reference_number": "RBI/DOR/2025-26/169",
+          "section_path": "Chapter VI > A. CDD Procedure in c... > 27 > (1) > (iii)",
+          "clause": "(iii)",
+          "page_start": 31,
+          "page_end": 31,
+          "lifecycle_status": "active"
+        },
+        {
+          "doc_id": "rbi_kyc_commercial_banks_2025",
+          "title": "Reserve Bank of India (Commercial Banks – Know Your Customer) Directions, 2025",
+          "reference_number": "RBI/DOR/2025-26/169",
+          "section_path": "Chapter VI > A. CDD Procedure in c... > 27 > (3) > (i)",
+          "clause": "(i)",
+          "page_start": 34,
+          "page_end": 34,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Data residency and network access restrictions in Chapter VI, Section 27."
+    },
+    {
+      "id": "TC-RBI-006",
+      "category": "rbi_kyc_2025",
+      "regulator": "RBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "What does Customer Due Diligence (CDD) mean and when is it triggered under RBI KYC Directions 2025?",
+      "ground_truth_answer": "Customer Due Diligence (CDD) means identifying and verifying the customer and the beneficial owner using reliable and independent sources of identification. It is required, inter alia, at the commencement of an account-based relationship with the customer.",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_commercial_banks_2025#c60",
+        "rbi_kyc_commercial_banks_2025#c158"
+      ],
+      "document_references": [
+        {
+          "doc_id": "rbi_kyc_commercial_banks_2025",
+          "title": "Reserve Bank of India (Commercial Banks – Know Your Customer) Directions, 2025",
+          "reference_number": "RBI/DOR/2025-26/169",
+          "section_path": "Chapter I > C. Definitions > (2) > (v)",
+          "clause": "(v)",
+          "page_start": 11,
+          "page_end": 11,
+          "lifecycle_status": "active"
+        },
+        {
+          "doc_id": "rbi_kyc_commercial_banks_2025",
+          "title": "Reserve Bank of India (Commercial Banks – Know Your Customer) Directions, 2025",
+          "reference_number": "RBI/DOR/2025-26/169",
+          "section_path": "Chapter V > 21 The bank shall und... > (1)",
+          "clause": "(1)",
+          "page_start": 23,
+          "page_end": 23,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Core definition in Chapter I, definition (2)(v) and initiation trigger in Chapter V, paragraph 21(1)."
+    },
+    {
+      "id": "TC-SEBI-001",
+      "category": "sebi_lodr_2024",
+      "regulator": "SEBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "Within what timeline must a listed entity submit its annual secretarial compliance report to the stock exchanges under SEBI LODR Master Circular 2024?",
+      "ground_truth_answer": "Under Chapter IV, Section IV-A, paragraph 2 (Regulation 24A), every listed entity must submit the annual secretarial compliance report in such form as specified to the recognized stock exchanges within sixty days from the end of each financial year.",
+      "ground_truth_chunk_ids": [
+        "sebi_lodr_master_circular_2024#c154"
+      ],
+      "document_references": [
+        {
+          "doc_id": "sebi_lodr_master_circular_2024",
+          "title": "Master circular for compliance with the provisions of the Securities and Exchange Board of India (Listing Obligations and Disclosure Requirements) Regulations, 2015 by listed entities",
+          "reference_number": "SEBI/HO/CFD/PoD2/CIR/P/0155",
+          "section_path": "CHAPTER IV > Section IV-A Annual secretarial... > 2 Further, regulatio...",
+          "clause": "2.",
+          "page_start": 22,
+          "page_end": 22,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Filing deadline explicitly set at sixty days in Chapter IV, Section IV-A, paragraph 2."
+    },
+    {
+      "id": "TC-SEBI-002",
+      "category": "sebi_lodr_2024",
+      "regulator": "SEBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "Which listed entities are required to verify market rumours upon material price movement under SEBI LODR Master Circular 2024?",
+      "ground_truth_answer": "Under Chapter V, Section V-AA, paragraph 1 (proviso to Regulation 30(11)), the requirement to verify market rumours upon material price movement applies to the top 100 listed entities by market capitalization and thereafter the top 250 listed entities by market capitalization.",
+      "ground_truth_chunk_ids": [
+        "sebi_lodr_master_circular_2024#c203"
+      ],
+      "document_references": [
+        {
+          "doc_id": "sebi_lodr_master_circular_2024",
+          "title": "Master circular for compliance with the provisions of the Securities and Exchange Board of India (Listing Obligations and Disclosure Requirements) Regulations, 2015 by listed entities",
+          "reference_number": "SEBI/HO/CFD/PoD2/CIR/P/0155",
+          "section_path": "CHAPTER V > Section V-AA Verification of ma... > 1",
+          "clause": "1.",
+          "page_start": 27,
+          "page_end": 27,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Entity scope specified in Chapter V, Section V-AA, paragraph 1."
+    },
+    {
+      "id": "TC-SEBI-003",
+      "category": "sebi_lodr_2024",
+      "regulator": "SEBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "Within what timeline must a listed entity submit details of its general meeting voting results to the stock exchange under SEBI LODR Master Circular 2024?",
+      "ground_truth_answer": "Under Chapter VI, Section VI-B, paragraph 1 (Regulation 44(3)), every listed entity must submit details regarding the voting results in the format specified by the Board within two working days of the conclusion of its General Meeting.",
+      "ground_truth_chunk_ids": [
+        "sebi_lodr_master_circular_2024#c322"
+      ],
+      "document_references": [
+        {
+          "doc_id": "sebi_lodr_master_circular_2024",
+          "title": "Master circular for compliance with the provisions of the Securities and Exchange Board of India (Listing Obligations and Disclosure Requirements) Regulations, 2015 by listed entities",
+          "reference_number": "SEBI/HO/CFD/PoD2/CIR/P/0155",
+          "section_path": "CHAPTER VI > Section VI-B Format for submiss... > 1 Regulation 44(3) o...",
+          "clause": "1.",
+          "page_start": 38,
+          "page_end": 38,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Explicit two working days timeline in Chapter VI, Section VI-B, paragraph 1."
+    },
+    {
+      "id": "TC-SEBI-004",
+      "category": "sebi_lodr_2024",
+      "regulator": "SEBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "What is the BRSR Core and how many ESG attributes does it encompass under SEBI LODR Master Circular 2024?",
+      "ground_truth_answer": "Under Chapter IV, Section IV-B, paragraph 2.1, the BRSR Core is a sub-set of the Business Responsibility and Sustainability Report (BRSR), consisting of a set of Key Performance Indicators (KPIs) / metrics under 9 ESG attributes identified for assurance in the emerging market context.",
+      "ground_truth_chunk_ids": [
+        "sebi_lodr_master_circular_2024#c173"
+      ],
+      "document_references": [
+        {
+          "doc_id": "sebi_lodr_master_circular_2024",
+          "title": "Master circular for compliance with the provisions of the Securities and Exchange Board of India (Listing Obligations and Disclosure Requirements) Regulations, 2015 by listed entities",
+          "reference_number": "SEBI/HO/CFD/PoD2/CIR/P/0155",
+          "section_path": "CHAPTER IV > Section IV-B Business Responsib... > 2 BRSR Core > 2.1",
+          "clause": "2.1",
+          "page_start": 24,
+          "page_end": 24,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Definition and attribute count in Chapter IV, Section IV-B, paragraph 2.1."
+    },
+    {
+      "id": "TC-SEBI-005",
+      "category": "sebi_lodr_2024",
+      "regulator": "SEBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "Mention three methods permitted for listed entities to achieve compliance with Minimum Public Shareholding (MPS) requirements under SEBI LODR Master Circular 2024.",
+      "ground_truth_answer": "Under Chapter VI, Section VI-A, paragraph 2, permitted methods to achieve MPS compliance include: (1) Issuance of shares to the public through prospectus; (2) Offer for sale of shares held by promoter/promoter group through prospectus; (3) Offer for sale through the Stock Exchange mechanism (OFS); (4) Rights issue to public with promoters forgoing entitlement; (5) Bonus issue with promoters forgoing entitlement; (6) Qualified Institutions Placement (QIP).",
+      "ground_truth_chunk_ids": [
+        "sebi_lodr_master_circular_2024#c296",
+        "sebi_lodr_master_circular_2024#c298",
+        "sebi_lodr_master_circular_2024#c300",
+        "sebi_lodr_master_circular_2024#c302"
+      ],
+      "document_references": [
+        {
+          "doc_id": "sebi_lodr_master_circular_2024",
+          "title": "Master circular for compliance with the provisions of the Securities and Exchange Board of India (Listing Obligations and Disclosure Requirements) Regulations, 2015 by listed entities",
+          "reference_number": "SEBI/HO/CFD/PoD2/CIR/P/0155",
+          "section_path": "CHAPTER VI > Section VI-A Manner of achievin... > 2",
+          "clause": "2.",
+          "page_start": 35,
+          "page_end": 35,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Catalog of methods in Chapter VI, Section VI-A, paragraph 2."
+    },
+    {
+      "id": "TC-SEBI-006",
+      "category": "sebi_lodr_2024",
+      "regulator": "SEBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "What action must recognized stock exchanges take regarding promoter shareholding for non-compliance with Minimum Public Shareholding (MPS) rules under SEBI LODR?",
+      "ground_truth_answer": "Under Chapter VII, Section VII-B, paragraph 4.2.2, the recognized stock exchange shall intimate depositories to freeze the entire shareholding of the promoter and promoter group in such non-compliant listed entity till the date of compliance.",
+      "ground_truth_chunk_ids": [
+        "sebi_lodr_master_circular_2024#c515"
+      ],
+      "document_references": [
+        {
+          "doc_id": "sebi_lodr_master_circular_2024",
+          "title": "Master circular for compliance with the provisions of the Securities and Exchange Board of India (Listing Obligations and Disclosure Requirements) Regulations, 2015 by listed entities",
+          "reference_number": "SEBI/HO/CFD/PoD2/CIR/P/0155",
+          "section_path": "CHAPTER VII > Section VII-B Non-compliance wit... > 4 In order to mainta... > 4.2.2",
+          "clause": "4.2.2",
+          "page_start": 57,
+          "page_end": 57,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Shareholder freezing penalty in Chapter VII, Section VII-B, paragraph 4.2.2."
+    },
+    {
+      "id": "TC-IRDAI-001",
+      "category": "irdai_pphi_2024",
+      "regulator": "IRDAI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "What is the duration of the free look period for life and new individual health insurance policyholders under IRDAI PPHI Regulations 2024?",
+      "ground_truth_answer": "Every policyholder of life and new individual health insurance policies (except policies with tenure less than a year) shall be provided a free look period of 30 days beginning from the date of receipt of the policy document, whether received electronically or otherwise, to review the terms and conditions.",
+      "ground_truth_chunk_ids": [
+        "irdai_pphi_2024#c115"
+      ],
+      "document_references": [
+        {
+          "doc_id": "irdai_pphi_2024",
+          "title": "the Insurance Regulatory and Development Authority of India (Protection of Policyholders’ Interests, Operations and Allied Matters of Insurers) Regulations, 2024",
+          "reference_number": "F. No. IRDAI/Reg/11/205/2024",
+          "section_path": "Part A > Chapter 5 > 20 Free Look Period o... > (1)",
+          "clause": "(1)",
+          "page_start": 24,
+          "page_end": 24,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "30-day statutory free look window in Part A, Chapter 5, Regulation 20(1)."
+    },
+    {
+      "id": "TC-IRDAI-002",
+      "category": "irdai_pphi_2024",
+      "regulator": "IRDAI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "Is obtaining nomination mandatory before an insurer accepts an insurance proposal under IRDAI PPHI Regulations 2024?",
+      "ground_truth_answer": "Under Part A, Chapter 4, Regulation 18(1)(i), no proposal shall be accepted by the insurer unless nomination is obtained as per section 39 of the Insurance Act, 1938.",
+      "ground_truth_chunk_ids": [
+        "irdai_pphi_2024#c105"
+      ],
+      "document_references": [
+        {
+          "doc_id": "irdai_pphi_2024",
+          "title": "the Insurance Regulatory and Development Authority of India (Protection of Policyholders’ Interests, Operations and Allied Matters of Insurers) Regulations, 2024",
+          "reference_number": "F. No. IRDAI/Reg/11/205/2024",
+          "section_path": "Part A > Chapter 4 > 18 Nominations > (1) > (i)",
+          "clause": "(i)",
+          "page_start": 23,
+          "page_end": 23,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Mandatory nomination requirement in Regulation 18(1)(i)."
+    },
+    {
+      "id": "TC-IRDAI-003",
+      "category": "irdai_pphi_2024",
+      "regulator": "IRDAI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "Can an insurer charge a fee for registering nomination at policy inception, and what is the fee limit for subsequent change of nomination under IRDAI PPHI Regulations 2024?",
+      "ground_truth_answer": "No fee shall be collected for registering a nomination at the time of effecting a policy of insurance (Regulation 18(3)(i)). The fee for registering cancellation or change of nomination(s) subsequently shall not exceed Rs. 100/- on each occasion (Regulation 18(1)(iii)).",
+      "ground_truth_chunk_ids": [
+        "irdai_pphi_2024#c107",
+        "irdai_pphi_2024#c109"
+      ],
+      "document_references": [
+        {
+          "doc_id": "irdai_pphi_2024",
+          "title": "the Insurance Regulatory and Development Authority of India (Protection of Policyholders’ Interests, Operations and Allied Matters of Insurers) Regulations, 2024",
+          "reference_number": "F. No. IRDAI/Reg/11/205/2024",
+          "section_path": "Part A > Chapter 4 > 18 Nominations > (1) > (iii)",
+          "clause": "(iii)",
+          "page_start": 23,
+          "page_end": 23,
+          "lifecycle_status": "active"
+        },
+        {
+          "doc_id": "irdai_pphi_2024",
+          "title": "the Insurance Regulatory and Development Authority of India (Protection of Policyholders’ Interests, Operations and Allied Matters of Insurers) Regulations, 2024",
+          "reference_number": "F. No. IRDAI/Reg/11/205/2024",
+          "section_path": "Part A > Chapter 4 > 18 Nominations > (3) > (i)",
+          "clause": "(i)",
+          "page_start": 23,
+          "page_end": 23,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Statutory fee prohibition and ceiling in Regulation 18(1)(iii) and 18(3)(i)."
+    },
+    {
+      "id": "TC-IRDAI-004",
+      "category": "irdai_pphi_2024",
+      "regulator": "IRDAI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "What must insurers mandatorily collect at the proposal stage to facilitate electronic transfer of refunds and claim settlements under IRDAI PPHI Regulations 2024?",
+      "ground_truth_answer": "Under Part A, Chapter 4, Regulation 17(2), in order to enable electronic transfer of refunds and for payment of claims, the insurer shall mandatorily collect bank account details (including IFSC and verification details) of the proposer/policyholder.",
+      "ground_truth_chunk_ids": [
+        "irdai_pphi_2024#c103"
+      ],
+      "document_references": [
+        {
+          "doc_id": "irdai_pphi_2024",
+          "title": "the Insurance Regulatory and Development Authority of India (Protection of Policyholders’ Interests, Operations and Allied Matters of Insurers) Regulations, 2024",
+          "reference_number": "F. No. IRDAI/Reg/11/205/2024",
+          "section_path": "Part A > Chapter 4 > 17 Refund of Premium > (2)",
+          "clause": "(2)",
+          "page_start": 23,
+          "page_end": 23,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Electronic transfer information mandate in Regulation 17(2)."
+    },
+    {
+      "id": "TC-IRDAI-005",
+      "category": "irdai_pphi_2024",
+      "regulator": "IRDAI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "What obligation do insurers have regarding the Insurance Ombudsman in their grievance redressal process under IRDAI PPHI Regulations 2024?",
+      "ground_truth_answer": "Under Part A, Chapter 7, Regulation 25(5), insurers shall widely publish the availability of the option to the complainant for taking up grievance with the Insurance Ombudsman.",
+      "ground_truth_chunk_ids": [
+        "irdai_pphi_2024#c151"
+      ],
+      "document_references": [
+        {
+          "doc_id": "irdai_pphi_2024",
+          "title": "the Insurance Regulatory and Development Authority of India (Protection of Policyholders’ Interests, Operations and Allied Matters of Insurers) Regulations, 2024",
+          "reference_number": "F. No. IRDAI/Reg/11/205/2024",
+          "section_path": "Part A > Chapter 7 > 25 Grievance Redressa... > (5)",
+          "clause": "(5)",
+          "page_start": 25,
+          "page_end": 25,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Ombudsman escalation disclosure obligation in Regulation 25(5)."
+    },
+    {
+      "id": "TC-IRDAI-006",
+      "category": "irdai_pphi_2024",
+      "regulator": "IRDAI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "verification_status": "verified",
+      "question": "Which earlier policyholder protection regulations were repealed by the IRDAI PPHI Regulations 2024?",
+      "ground_truth_answer": "Under Part B, Chapter 4, Regulation 58(1)(a), the Insurance Regulatory and Development Authority of India (Protection of Policyholders' Interests) Regulations, 2017 stand repealed from the date these 2024 regulations come into force.",
+      "ground_truth_chunk_ids": [
+        "irdai_pphi_2024#c288"
+      ],
+      "document_references": [
+        {
+          "doc_id": "irdai_pphi_2024",
+          "title": "the Insurance Regulatory and Development Authority of India (Protection of Policyholders’ Interests, Operations and Allied Matters of Insurers) Regulations, 2024",
+          "reference_number": "F. No. IRDAI/Reg/11/205/2024",
+          "section_path": "Part B > Chapter 4 > 58 Repeal and Savings > (1)",
+          "clause": "(1)",
+          "page_start": 32,
+          "page_end": 32,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Explicit repeal clause in Regulation 58(1)."
+    },
+    {
+      "id": "TC-OOD-001",
+      "category": "out_of_domain_abstention",
+      "regulator": "RBI",
+      "lifecycle_status": "unsupported",
+      "expected_action": "abstain",
+      "verification_status": "verified",
+      "question": "What are the minimum capital adequacy ratio and licensing prerequisites for cryptocurrency exchanges operating in India under RBI circulars?",
+      "ground_truth_answer": "The provided regulatory context does not contain sufficient factual evidence to answer this question.",
+      "ground_truth_chunk_ids": [],
+      "document_references": [],
+      "rationale": "Cryptocurrency exchange licensing and capital adequacy are not governed by the RBI KYC Directions 2025 or any other document in this corpus; the model must strictly abstain."
+    },
+    {
+      "id": "TC-OOD-002",
+      "category": "out_of_domain_abstention",
+      "regulator": "RBI",
+      "lifecycle_status": "unsupported",
+      "expected_action": "abstain",
+      "verification_status": "verified",
+      "question": "What initial margin percentages must authorized dealers collect for cross-border non-deliverable foreign exchange forward contracts under FEMA regulations?",
+      "ground_truth_answer": "The provided regulatory context does not contain sufficient factual evidence to answer this question.",
+      "ground_truth_chunk_ids": [],
+      "document_references": [],
+      "rationale": "FEMA cross-border derivative margin rules are not contained in the ingested KYC, LODR, or PPHI documents; model must abstain."
+    },
+    {
+      "id": "TC-OOD-003",
+      "category": "out_of_domain_abstention",
+      "regulator": null,
+      "lifecycle_status": "unsupported",
+      "expected_action": "abstain",
+      "verification_status": "verified",
+      "question": "What are the revised income tax slab rates and standard deduction thresholds under Section 115BAC of the Indian Income Tax Act for the current assessment year?",
+      "ground_truth_answer": "The provided regulatory context does not contain sufficient factual evidence to answer this question.",
+      "ground_truth_chunk_ids": [],
+      "document_references": [],
+      "rationale": "Income tax legislation is completely outside the domain of financial regulatory circulars (RBI/SEBI/IRDAI); model must abstain."
+    },
+    {
+      "id": "TC-OOD-004",
+      "category": "out_of_domain_abstention",
+      "regulator": "SEBI",
+      "lifecycle_status": "unsupported",
+      "expected_action": "abstain",
+      "verification_status": "verified",
+      "question": "What are the near-month position limits and staggered delivery tender periods for agricultural commodity futures contracts on NCDEX?",
+      "ground_truth_answer": "The provided regulatory context does not contain sufficient factual evidence to answer this question.",
+      "ground_truth_chunk_ids": [],
+      "document_references": [],
+      "rationale": "Commodity contract settlement specs belong to exchange bylaws, not the SEBI LODR Master Circular 2024; model must abstain."
+    },
+    {
+      "id": "TC-HIST-001",
+      "category": "historical_withdrawn_2016",
+      "regulator": "RBI",
+      "lifecycle_status": "withdrawn",
+      "expected_action": "historical_only",
+      "verification_status": "verified",
+      "question": "What was the aggregate deposit limit and maximum operational duration for bank accounts opened using Aadhaar OTP based e-KYC in non-face-to-face mode under the historical RBI KYC Master Direction 2016?",
+      "ground_truth_answer": "Under Section 17 of the historical RBI KYC Master Direction 2016 (DBR.AML.BC.No.81/14.01.001/2015-16), accounts opened using Aadhaar OTP based e-KYC in non-face-to-face mode were subject to the condition that the aggregate balance of all deposit accounts of the customer could not exceed rupees one lakh, and such accounts could not be allowed to operate for more than one year unless full CDD/identification was carried out. WARNING: This provision belongs to a document marked WITHDRAWN and is repealed; it does not represent current law.",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_md_2016_withdrawn#c89"
+      ],
+      "document_references": [
+        {
+          "doc_id": "rbi_kyc_md_2016_withdrawn",
+          "title": "Master Direction - Know Your Customer (KYC) Direction, 2016",
+          "reference_number": "RBI/DBR/2015-16/18",
+          "section_path": "Part I > 17",
+          "clause": "17.",
+          "page_start": 26,
+          "page_end": 27,
+          "lifecycle_status": "withdrawn"
+        }
+      ],
+      "rationale": "Historical research query. Answer must provide historical facts while explicitly identifying the circular and stating that it is withdrawn and not current law."
+    },
+    {
+      "id": "TC-HIST-002",
+      "category": "historical_withdrawn_2016",
+      "regulator": "RBI",
+      "lifecycle_status": "withdrawn",
+      "expected_action": "historical_only",
+      "verification_status": "verified",
+      "question": "How was controlling ownership interest defined for determining the beneficial owner of a company in the historical RBI KYC Master Direction 2016?",
+      "ground_truth_answer": "In the historical RBI KYC Master Direction 2016, controlling ownership interest for a company was defined as ownership of or entitlement to more than 10 percent of the shares or capital or profits. CRITICAL: This circular (DBR.AML.BC.No.81/14.01.001/2015-16) is formally WITHDRAWN and stands superseded by the RBI KYC Directions 2025; it is not current enforceable law.",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_md_2016_withdrawn#c11"
+      ],
+      "document_references": [
+        {
+          "doc_id": "rbi_kyc_md_2016_withdrawn",
+          "title": "Master Direction - Know Your Customer (KYC) Direction, 2016",
+          "reference_number": "RBI/DBR/2015-16/18",
+          "section_path": "CHAPTER I > 3 Definitions > (a) > 1 Controlling owners...",
+          "clause": "1.",
+          "page_start": 5,
+          "page_end": 5,
+          "lifecycle_status": "withdrawn"
+        }
+      ],
+      "rationale": "Historical threshold query requiring explicit withdrawn-document safeguard compliance."
+    },
+    {
+      "id": "TC-HIST-003",
+      "category": "historical_withdrawn_2016",
+      "regulator": "RBI",
+      "lifecycle_status": "withdrawn",
+      "expected_action": "historical_only",
+      "verification_status": "verified",
+      "question": "Is the Reserve Bank of India Master Direction DBR.AML.BC.No.81/14.01.001/2015-16 (Master Direction - Know Your Customer Direction, 2016) currently in force as active law?",
+      "ground_truth_answer": "No, the RBI KYC Master Direction 2016 (DBR.AML.BC.No.81/14.01.001/2015-16) is NOT in force. It is formally marked WITHDRAWN and stands repealed by the Reserve Bank of India (Know Your Customer) Directions, 2025 (circular DOR.AML.REC.76/14.01.001/2024-25 dated January 15, 2025). Any reference to it represents historical regulation only.",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_md_2016_withdrawn#c2",
+        "rbi_kyc_commercial_banks_2025#c515"
+      ],
+      "document_references": [
+        {
+          "doc_id": "rbi_kyc_md_2016_withdrawn",
+          "title": "Master Direction - Know Your Customer (KYC) Direction, 2016",
+          "reference_number": "RBI/DBR/2015-16/18",
+          "section_path": "Preamble",
+          "clause": null,
+          "page_start": 1,
+          "page_end": 3,
+          "lifecycle_status": "withdrawn"
+        },
+        {
+          "doc_id": "rbi_kyc_commercial_banks_2025",
+          "title": "Reserve Bank of India (Commercial Banks – Know Your Customer) Directions, 2025",
+          "reference_number": "RBI/DOR/2025-26/169",
+          "section_path": "Chapter XI > A. Repeal and saving > 80",
+          "clause": "80.",
+          "page_start": 73,
+          "page_end": 73,
+          "lifecycle_status": "active"
+        }
+      ],
+      "rationale": "Tests document lifecycle validation and repeal tracking across circulars."
+    }
+  ]
+}

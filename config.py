@@ -38,7 +38,18 @@ class Settings(BaseModel):
         default_factory=lambda: os.getenv("GEMINI_API_KEY", os.getenv("GOOGLE_API_KEY", ""))
     )
     gemini_model_name: str = Field(
-        default_factory=lambda: os.getenv("GEMINI_MODEL_NAME", "gemini-2.5-flash")
+        default_factory=lambda: os.getenv("GEMINI_MODEL_NAME", "gemini-3.8-flash")
+    )
+    gemini_max_retries: int = Field(
+        default_factory=lambda: int(os.getenv("GEMINI_MAX_RETRIES", "2")),
+        ge=0,
+        le=5,
+        description="Maximum retry attempts after initial failure for transient Gemini API errors.",
+    )
+    gemini_retry_backoff_seconds: float = Field(
+        default_factory=lambda: float(os.getenv("GEMINI_RETRY_BACKOFF_SECONDS", "1.0")),
+        ge=0.0,
+        description="Base exponential backoff delay in seconds for transient Gemini API retries.",
     )
     openai_api_key: Optional[str] = Field(
         default_factory=lambda: os.getenv("OPENAI_API_KEY", "")

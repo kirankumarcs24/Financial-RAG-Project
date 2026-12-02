@@ -1,89 +1,73 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { MessageSquare } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
+import type { RegulatorFilter } from '../../types/api';
 
-export const SAMPLE_QUESTIONS = [
+export interface SampleQuestionItem {
+  q: string;
+  regulator: RegulatorFilter;
+  tag: string;
+}
+
+export const SAMPLE_QUESTIONS: SampleQuestionItem[] = [
   {
-    q: 'What are the customer due diligence requirements under RBI KYC directions?',
+    q: 'What are the customer due diligence requirements under RBI KYC regulations?',
     regulator: 'RBI',
-    tag: 'KYC / AML',
+    tag: 'RBI · KYC 2025',
   },
   {
-    q: 'What are the disclosure requirements for listed companies under SEBI LODR?',
+    q: 'What are the disclosure requirements under SEBI LODR regulations?',
     regulator: 'SEBI',
-    tag: 'Disclosure',
+    tag: 'SEBI · LODR 2024',
   },
   {
-    q: 'What protections are available to insurance policyholders under IRDAI regulations?',
+    q: 'What are the key obligations of insurers under IRDAI policyholder protection regulations?',
     regulator: 'IRDAI',
-    tag: 'Consumer Protection',
+    tag: 'IRDAI · PPHI 2024',
   },
   {
-    q: 'What are the requirements for Customer Acceptance Policy under RBI KYC norms?',
+    q: 'What are the requirements for maintaining customer records under RBI directions?',
     regulator: 'RBI',
-    tag: 'KYC Policy',
-  },
-  {
-    q: 'What are the board composition requirements for listed entities under SEBI?',
-    regulator: 'SEBI',
-    tag: 'Governance',
-  },
-  {
-    q: 'What are the solvency margin requirements under IRDAI regulations?',
-    regulator: 'IRDAI',
-    tag: 'Solvency',
+    tag: 'RBI · Record Keeping',
   },
 ];
 
-const REGULATOR_COLORS: Record<string, string> = {
-  RBI: 'bg-blue-50 text-blue-700 border-blue-100',
-  SEBI: 'bg-emerald-50 text-emerald-700 border-emerald-100',
-  IRDAI: 'bg-violet-50 text-violet-700 border-violet-100',
-};
-
 interface SampleQuestionsProps {
-  limit?: number;
+  onSelect: (question: string, regulator: RegulatorFilter) => void;
+  disabled?: boolean;
 }
 
-export function SampleQuestions({ limit }: SampleQuestionsProps) {
-  const navigate = useNavigate();
-  const questions = limit ? SAMPLE_QUESTIONS.slice(0, limit) : SAMPLE_QUESTIONS;
-
+export function SampleQuestions({ onSelect, disabled = false }: SampleQuestionsProps) {
   return (
-    <section className="bg-ivory-dark border-y border-ivory-darker">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="flex items-center gap-2 mb-2">
-          <MessageSquare className="h-4 w-4 text-gold" strokeWidth={1.5} />
-          <p className="section-label">Sample Questions</p>
-        </div>
-        <h2 className="text-2xl font-semibold text-navy mb-8">
-          Explore Regulatory Topics
-        </h2>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {questions.map(({ q, regulator, tag }) => (
-            <button
-              key={q}
-              onClick={() =>
-                navigate(`/ask?q=${encodeURIComponent(q)}&regulator=${regulator}`)
-              }
-              className="card-hover text-left p-4 group"
-            >
-              <div className="flex items-center gap-2 mb-2">
-                <span
-                  className={`text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border ${REGULATOR_COLORS[regulator]}`}
-                >
-                  {regulator}
-                </span>
-                <span className="text-[10px] text-gray-400">{tag}</span>
-              </div>
-              <p className="text-sm text-gray-700 leading-snug group-hover:text-navy transition-colors">
-                {q}
+    <div className="mt-8">
+      <p className="text-[11px] font-mono uppercase tracking-wider text-sage-dim mb-3.5">
+        Suggested Questions
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {SAMPLE_QUESTIONS.map((item) => (
+          <button
+            key={item.q}
+            type="button"
+            disabled={disabled}
+            onClick={() => onSelect(item.q, item.regulator)}
+            className="group text-left p-4 rounded-md border border-charcoal-line bg-charcoal/80
+                       hover:bg-charcoal-elevated hover:border-olive/60 transition-all duration-200
+                       disabled:opacity-50 disabled:cursor-not-allowed flex items-start justify-between gap-3"
+          >
+            <div className="min-w-0">
+              <span className="inline-block text-[10px] font-mono uppercase tracking-wider text-sage-dim group-hover:text-olive-light mb-1 transition-colors">
+                {item.tag}
+              </span>
+              <p className="text-xs sm:text-[13px] text-sage-support group-hover:text-sage-ink leading-snug transition-colors">
+                {item.q}
               </p>
-            </button>
-          ))}
-        </div>
+            </div>
+            <ArrowUpRight
+              className="h-3.5 w-3.5 text-sage-muted group-hover:text-olive-light shrink-0 mt-1 transition-colors"
+              strokeWidth={1.75}
+            />
+          </button>
+        ))}
       </div>
-    </section>
+    </div>
   );
 }

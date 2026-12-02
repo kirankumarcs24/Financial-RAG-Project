@@ -114,7 +114,7 @@ def _make_grounded_answer(question: str = "What is CDD?") -> RegulatoryAnswer:
         is_fully_verified=True,
         citation_validation=_make_validation(),
         retrieved_chunk_ids=["rbi_kyc_commercial_banks_2025_c_0042"],
-        model_name="gemini-2.5-flash",
+        model_name="gemini-3.8-flash",
     )
 
 
@@ -391,7 +391,7 @@ class TestAskGeminiNotConfigured:
             abstained=False,
             is_fully_verified=False,
             retrieved_chunk_ids=["rbi_kyc_commercial_banks_2025_c_0042"],
-            model_name="gemini-2.5-flash",
+            model_name="gemini-3.8-flash",
             error=(
                 "Missing GEMINI_API_KEY environment variable. "
                 "Please set GEMINI_API_KEY in your environment or .env file to enable generation."
@@ -422,7 +422,7 @@ class TestAskAbstention:
             is_fully_verified=False,
             citation_validation=CitationValidationResult(),
             retrieved_chunk_ids=[],
-            model_name="gemini-2.5-flash",
+            model_name="gemini-3.8-flash",
         )
         body = AskRequest(question="Crypto rules?")
         result = handle_ask(body, MockRetriever(), MockGenerator(answer=abstained_answer))

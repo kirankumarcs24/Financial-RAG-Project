@@ -285,7 +285,7 @@ def test_withdrawn_document_safeguard_compliant(sample_withdrawn_chunk: Retrieve
 def test_gemini_api_exception_handling(sample_active_chunk: RetrievedChunk) -> None:
     """Runtime exceptions during Gemini API calls must return structured error response."""
     mock_client = MockGeminiClient(raise_exc=RuntimeError("Google GenAI Rate limit 429"))
-    generator = RegulatoryGenerator(client=mock_client)
+    generator = RegulatoryGenerator(client=mock_client, base_backoff_seconds=0.0)
 
     answer = generator.generate_answer(
         question="What is CDD?",
@@ -328,7 +328,7 @@ def test_pydantic_schema_serialization(sample_active_chunk: RetrievedChunk) -> N
         is_fully_verified=True,
         citation_validation=val_result,
         retrieved_chunk_ids=["rbi_kyc_commercial_banks_2025_c_0042"],
-        model_name="gemini-2.5-flash",
+        model_name="gemini-3.8-flash",
     )
 
     dumped_dict = answer.model_dump()
@@ -338,3 +338,323 @@ def test_pydantic_schema_serialization(sample_active_chunk: RetrievedChunk) -> N
 
     json_str = answer.model_dump_json()
     assert "rbi_kyc_commercial_banks_2025_c_0042" in json_str
+
+
+def test_prompt_whitelist_integrity(sample_active_chunk: RetrievedChunk) -> None:
+    """Verify that build_generation_prompt includes strictly retrieved chunk IDs in whitelist."""
+    from src.generation.prompts import build_generation_prompt, REGULATORY_SYSTEM_INSTRUCTION
+
+    chunk2 = RetrievedChunk(
+        chunk_id="sebi_lodr_master_circular_2024#c2",
+        parent_chunk_id="sebi_lodr_master_circular_2024#p1",
+        doc_id="sebi_lodr_master_circular_2024",
+        node_id="node_sebi_2",
+        regulator="SEBI",
+        title="SEBI LODR Circular 2024",
+        reference_number="SEBI/2024/0155",
+        status="active",
+        section_path="Chapter I",
+        clause="2",
+        level="clause",
+        page_start=1,
+        page_end=3,
+        text="Listed entities must comply with uniform listing agreement.",
+        context_header="[Document: SEBI LODR 2024 | Chapter I]",
+        full_content="Listed entities must comply with uniform listing agreement.",
+        parent_context="Preamble and broad governance provisions under parent chunk p1.",
+    )
+
+    prompt = build_generation_prompt(
+        question="What are the secretarial audit rules?",
+        retrieved_chunks=[sample_active_chunk, chunk2],
+    )
+
+    # 1. Only retrieved chunk IDs appear in the permitted whitelist
+    assert "'rbi_kyc_commercial_banks_2025_c_0042'" in prompt
+    assert "'sebi_lodr_master_circular_2024#c2'" in prompt
+
+    # 2. Parent context does NOT introduce parent chunk IDs into permitted whitelist
+    assert "'sebi_lodr_master_circular_2024#p1'" not in prompt
+    assert "'rbi_kyc_commercial_banks_2025_p_0010'" not in prompt
+
+    # 3. Unretrieved chunks (like #c4) do not appear in permitted whitelist
+    assert "'sebi_lodr_master_circular_2024#c4'" not in prompt
+
+    # 4. Prompt explicitly forbids invented, extrapolated, or guessed IDs
+    assert "PERMITTED CHUNK IDS FOR CITATIONS (STRICT WHITELIST)" in prompt
+    assert "Do NOT invent, extrapolate, or guess any other chunk IDs" in prompt
+
+    # 5. System instructions contain strict negative constraints
+    assert "STRICT WHITELIST RULE" in REGULATORY_SYSTEM_INSTRUCTION
+    assert "PROHIBITION ON FABRICATED IDS" in REGULATORY_SYSTEM_INSTRUCTION
+    assert "PARENT CONTEXT ATTRIBUTION" in REGULATORY_SYSTEM_INSTRUCTION
+
+
+def test_hallucination_rejection_and_partial_verification(sample_active_chunk: RetrievedChunk) -> None:
+    """Verify that validator rejects unretrieved chunk IDs and flags answer as partially verified."""
+    mock_response = (
+        "Banks must conduct CDD [Citation: rbi_kyc_commercial_banks_2025_c_0042]. "
+        "Also secretarial audit is required [Citation: sebi_lodr_master_circular_2024#c4]."
+    )
+    mock_client = MockGeminiClient(response_text=mock_response)
+    generator = RegulatoryGenerator(client=mock_client)
+
+    answer = generator.generate_answer(
+        question="What are KYC and secretarial audit requirements?",
+        retrieved_chunks=[sample_active_chunk],  # Only sample_active_chunk is retrieved
+    )
+
+    # Must NOT be fully verified due to hallucinated chunk ID
+    assert answer.is_fully_verified is False
+    assert answer.citation_validation.all_valid is False
+    assert answer.citation_validation.valid_citations == 1
+    assert answer.citation_validation.invalid_citations == 1
+    assert "sebi_lodr_master_circular_2024#c4" in answer.citation_validation.hallucinated_chunk_ids
+    assert any("sebi_lodr_master_circular_2024#c4" in w for w in answer.warnings)
+
+    # Valid citation is preserved
+    valid_cites = [c for c in answer.citations if c.is_valid]
+    assert len(valid_cites) == 1
+    assert valid_cites[0].chunk_id == "rbi_kyc_commercial_banks_2025_c_0042"
+
+    # Invalid citation is flagged
+    invalid_cites = [c for c in answer.citations if not c.is_valid]
+    assert len(invalid_cites) == 1
+    assert invalid_cites[0].chunk_id == "sebi_lodr_master_circular_2024#c4"
+    assert "Hallucinated chunk ID" in invalid_cites[0].validation_errors[0]
+
+
+class MockMultiCallGeminiClient:
+    """Mock Gemini client supporting sequential outcomes (exceptions or text responses) per call."""
+
+    def __init__(self, sequence: List[Any]) -> None:
+        self.sequence = list(sequence)
+        self.call_count = 0
+        self.models = self
+
+    def generate_content(self, model: str, contents: str, config: Any = None) -> Any:
+        if self.call_count < len(self.sequence):
+            outcome = self.sequence[self.call_count]
+        else:
+            outcome = self.sequence[-1]
+        self.call_count += 1
+
+        if isinstance(outcome, Exception):
+            raise outcome
+
+        class MockResponse:
+            text = outcome
+
+        return MockResponse()
+
+
+class DummyAPIError(Exception):
+    """Custom exception with HTTP status code attribute simulating google.genai.errors.APIError."""
+
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(f"{code} {message}")
+        self.code = code
+        self.message = message
+
+
+def test_is_transient_error_classification() -> None:
+    """Verify is_transient_error correctly classifies retryable and non-retryable conditions."""
+    from src.generation.generator import is_transient_error
+
+    # Transient: HTTP 503 UNAVAILABLE / high demand
+    assert is_transient_error(DummyAPIError(503, "This model is currently experiencing high demand.")) is True
+    # Transient: HTTP 429 RESOURCE_EXHAUSTED / rate limits
+    assert is_transient_error(DummyAPIError(429, "Resource has been exhausted (rate limit).")) is True
+    # Transient: HTTP 502 / 504 gateway errors
+    assert is_transient_error(DummyAPIError(502, "Bad Gateway")) is True
+    assert is_transient_error(DummyAPIError(504, "Gateway Timeout")) is True
+    # Transient: standard socket and timeout errors
+    assert is_transient_error(TimeoutError("Request timed out")) is True
+    assert is_transient_error(ConnectionResetError("Connection reset by peer")) is True
+    assert is_transient_error(RuntimeError("503 UNAVAILABLE: high demand")) is True
+
+    # Non-transient: HTTP 400 Bad Request / INVALID_ARGUMENT
+    assert is_transient_error(DummyAPIError(400, "INVALID_ARGUMENT: Invalid model name")) is False
+    # Non-transient: HTTP 401 UNAUTHENTICATED / Invalid API Key
+    assert is_transient_error(DummyAPIError(401, "API_KEY_INVALID: API key not valid")) is False
+    # Non-transient: HTTP 403 PERMISSION_DENIED
+    assert is_transient_error(DummyAPIError(403, "PERMISSION_DENIED: Access forbidden")) is False
+    # Non-transient: HTTP 404 NOT_FOUND
+    assert is_transient_error(DummyAPIError(404, "NOT_FOUND: models/unknown not found")) is False
+    # Non-transient: internal programming errors
+    assert is_transient_error(ValueError("Invalid argument format")) is False
+    assert is_transient_error(TypeError("Unexpected type")) is False
+
+
+def test_sanitize_error_message() -> None:
+    """Verify API keys and sensitive tokens are completely scrubbed from error messages."""
+    from src.generation.generator import sanitize_error_message
+
+    test_key = "AIzaSyTestSecret1234567890abcdef12345"
+    raw_error = f"Request to https://generativelanguage.googleapis.com?key={test_key} failed: 503 UNAVAILABLE"
+
+    sanitized = sanitize_error_message(raw_error, api_key=test_key)
+    assert test_key not in sanitized
+    assert "[REDACTED" in sanitized
+
+    # Clean message should be preserved
+    clean = "503 UNAVAILABLE: Model is busy."
+    assert sanitize_error_message(clean) == clean
+
+
+def test_transient_error_retry_success(sample_active_chunk: RetrievedChunk) -> None:
+    """A transient 503 on first attempt must succeed on retry 1 with exponential backoff delay recorded."""
+    valid_text = (
+        "Banks must conduct CDD at account commencement "
+        "[Citation: rbi_kyc_commercial_banks_2025_c_0042]."
+    )
+    mock_client = MockMultiCallGeminiClient([
+        DummyAPIError(503, "This model is currently experiencing high demand"),
+        valid_text,
+    ])
+
+    recorded_delays: List[float] = []
+
+    def mock_sleep(seconds: float) -> None:
+        recorded_delays.append(seconds)
+
+    generator = RegulatoryGenerator(
+        client=mock_client,
+        max_retries=2,
+        base_backoff_seconds=1.0,
+        sleep_fn=mock_sleep,
+    )
+
+    answer = generator.generate_answer(
+        question="When is CDD required?",
+        retrieved_chunks=[sample_active_chunk],
+    )
+
+    # 1. Verification of retry attempts and delays
+    assert mock_client.call_count == 2  # initial attempt + 1 retry
+    assert recorded_delays == [1.0]      # first backoff delay = 1.0s
+
+    # 2. Answer successfully produced on retry
+    assert answer.error is None
+    assert answer.abstained is False
+    assert answer.is_fully_verified is True
+    assert len(answer.citations) == 1
+    assert answer.citations[0].chunk_id == "rbi_kyc_commercial_banks_2025_c_0042"
+
+
+def test_transient_error_exhausts_retries(sample_active_chunk: RetrievedChunk) -> None:
+    """A persistent 503 must exhaust exactly 2 retries (3 calls total) and preserve retrieved chunks."""
+    err = DummyAPIError(503, "This model is currently experiencing high demand")
+    mock_client = MockMultiCallGeminiClient([err, err, err, err])
+
+    recorded_delays: List[float] = []
+
+    def mock_sleep(seconds: float) -> None:
+        recorded_delays.append(seconds)
+
+    generator = RegulatoryGenerator(
+        client=mock_client,
+        max_retries=2,
+        base_backoff_seconds=1.0,
+        sleep_fn=mock_sleep,
+    )
+
+    answer = generator.generate_answer(
+        question="When is CDD required?",
+        retrieved_chunks=[sample_active_chunk],
+    )
+
+    # 1. Total attempts must be 1 initial + 2 retries = 3 calls
+    assert mock_client.call_count == 3
+    # 2. Exponential backoff: 1.0s on retry 1, 2.0s on retry 2
+    assert recorded_delays == [1.0, 2.0]
+
+    # 3. Informative error message and warnings
+    assert answer.error is not None
+    assert "temporarily unavailable after 2 retries" in answer.error
+    assert "high demand" in answer.error
+    assert any("temporary AI model unavailability" in w for w in answer.warnings)
+
+    # 4. Retrieved evidence chunks are preserved
+    assert answer.retrieved_chunk_ids == ["rbi_kyc_commercial_banks_2025_c_0042"]
+    assert answer.abstained is False
+    assert answer.is_fully_verified is False
+
+
+def test_non_retryable_auth_error_aborts_immediately(sample_active_chunk: RetrievedChunk) -> None:
+    """Authentication or invalid key errors (HTTP 401/403) must abort immediately with 0 retries."""
+    auth_err = DummyAPIError(401, "API_KEY_INVALID: The provided API key is expired or invalid")
+    mock_client = MockMultiCallGeminiClient([auth_err, auth_err])
+
+    recorded_delays: List[float] = []
+
+    generator = RegulatoryGenerator(
+        client=mock_client,
+        max_retries=2,
+        base_backoff_seconds=1.0,
+        sleep_fn=lambda s: recorded_delays.append(s),
+    )
+
+    answer = generator.generate_answer(
+        question="When is CDD required?",
+        retrieved_chunks=[sample_active_chunk],
+    )
+
+    # Must abort on the initial attempt: exactly 1 call, 0 retries, 0 sleep delays
+    assert mock_client.call_count == 1
+    assert recorded_delays == []
+    assert answer.error is not None
+    assert "Gemini API call failed" in answer.error
+    assert "API_KEY_INVALID" in answer.error
+    # Retrieved chunks are preserved even on auth failure
+    assert answer.retrieved_chunk_ids == ["rbi_kyc_commercial_banks_2025_c_0042"]
+
+
+def test_non_retryable_invalid_argument_aborts_immediately(sample_active_chunk: RetrievedChunk) -> None:
+    """Invalid parameter / 400 Bad Request errors must abort immediately with 0 retries."""
+    arg_err = DummyAPIError(400, "INVALID_ARGUMENT: Unknown model configuration option")
+    mock_client = MockMultiCallGeminiClient([arg_err, arg_err])
+
+    recorded_delays: List[float] = []
+
+    generator = RegulatoryGenerator(
+        client=mock_client,
+        max_retries=2,
+        base_backoff_seconds=1.0,
+        sleep_fn=lambda s: recorded_delays.append(s),
+    )
+
+    answer = generator.generate_answer(
+        question="When is CDD required?",
+        retrieved_chunks=[sample_active_chunk],
+    )
+
+    # Exactly 1 call, 0 retries, no delay
+    assert mock_client.call_count == 1
+    assert recorded_delays == []
+    assert answer.error is not None
+    assert "INVALID_ARGUMENT" in answer.error
+
+
+def test_api_key_redacted_in_generator_error(sample_active_chunk: RetrievedChunk) -> None:
+    """If an exception contains an API key, the generator must redact it before returning."""
+    fake_key = "AIzaSySecretApiKeyForRegulatoryTesting1234"
+    leaky_err = RuntimeError(f"Failed to connect to backend with key={fake_key}: 503 UNAVAILABLE")
+    mock_client = MockMultiCallGeminiClient([leaky_err, leaky_err, leaky_err])
+
+    generator = RegulatoryGenerator(
+        api_key=fake_key,
+        client=mock_client,
+        max_retries=1,
+        base_backoff_seconds=0.0,
+    )
+
+    answer = generator.generate_answer(
+        question="When is CDD required?",
+        retrieved_chunks=[sample_active_chunk],
+    )
+
+    assert answer.error is not None
+    assert fake_key not in answer.error
+    assert "[REDACTED" in answer.error
+

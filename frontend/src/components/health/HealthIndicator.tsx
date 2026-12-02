@@ -1,15 +1,15 @@
 import React from 'react';
 import { useHealth } from '../../hooks/useHealth';
 
-/** Compact status pill shown in the navbar. No secrets exposed. */
+/** Subtle non-technical service readiness indicator. */
 export function HealthIndicator() {
   const { health, loading, error } = useHealth(60_000);
 
   if (loading) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs text-white/40 select-none">
-        <span className="h-1.5 w-1.5 rounded-full bg-white/30 animate-pulse" />
-        Connecting…
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-sage-dim select-none">
+        <span className="h-1.5 w-1.5 rounded-full bg-charcoal-ink animate-pulse" />
+        Connecting
       </span>
     );
   }
@@ -17,35 +17,28 @@ export function HealthIndicator() {
   if (error || !health) {
     return (
       <span
-        className="inline-flex items-center gap-1.5 text-xs text-red-300 select-none"
-        title="Backend unreachable. Is the FastAPI server running on port 8000?"
+        className="inline-flex items-center gap-1.5 text-[11px] font-mono text-warning-text/90 select-none"
+        title="The regulatory query service is currently unreachable."
       >
-        <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
-        Backend offline
+        <span className="h-1.5 w-1.5 rounded-full bg-warning-text/80" />
+        Offline
       </span>
     );
   }
 
   const isOk = health.status === 'ok';
-  const tip =
-    health.warnings.length > 0 ? health.warnings.join(' · ') : 'All systems operational';
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 text-xs select-none cursor-default ${
-        isOk ? 'text-green-300' : 'text-amber-300'
-      }`}
-      title={tip}
+      className="inline-flex items-center gap-1.5 text-[11px] font-mono text-sage-dim select-none cursor-default"
+      title={isOk ? 'Regulatory intelligence service is online' : 'Service operating with limited availability'}
     >
       <span
         className={`h-1.5 w-1.5 rounded-full ${
-          isOk ? 'bg-green-400' : 'bg-amber-400 animate-pulse'
+          isOk ? 'bg-olive-light' : 'bg-sage-dim animate-pulse'
         }`}
       />
-      {isOk ? 'Systems ready' : 'Degraded'}
-      {!health.gemini_configured && (
-        <span className="text-white/40 ml-0.5">· No Gemini key</span>
-      )}
+      {isOk ? 'Online' : 'Limited'}
     </span>
   );
 }

@@ -31,3 +31,18 @@ qdrant_db/
 *.swo
 .DS_Store
 Thumbs.db
+
+
+# BM25 generated indexes
+data/bm25_index/
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/dist/
+
+# Python environment files
+.env.*
+!.env.example
+
+# Large downloaded ML models
+models/

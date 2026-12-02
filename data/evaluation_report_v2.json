@@ -1,0 +1,1703 @@
+{
+  "benchmark_name": "ReguLens Indian Financial Regulatory Evaluation Benchmark",
+  "benchmark_version": "1.0.0",
+  "timestamp": "2026-11-28 20:31:23 UTC",
+  "configuration": {
+    "top_k": 5,
+    "rrf_k": 60,
+    "dense_model": "BAAI/bge-m3",
+    "gemini_model": "gemini-3.8-flash",
+    "live_generation_enabled": false,
+    "total_queries_evaluated": 25
+  },
+  "summary_retrieval": {
+    "active_queries": {
+      "bm25": {
+        "count": 18,
+        "mean_recall_at_k": 0.8055555555555556,
+        "mean_precision_at_k": 0.2,
+        "mean_mrr": 0.7333333333333333,
+        "mean_ndcg_at_k": 0.7248145266076139
+      },
+      "dense": {
+        "count": 18,
+        "mean_recall_at_k": 0.9444444444444444,
+        "mean_precision_at_k": 0.23333333333333334,
+        "mean_mrr": 0.8611111111111112,
+        "mean_ndcg_at_k": 0.8497148556843545
+      },
+      "hybrid": {
+        "count": 18,
+        "mean_recall_at_k": 0.8888888888888888,
+        "mean_precision_at_k": 0.2222222222222222,
+        "mean_mrr": 0.8240740740740741,
+        "mean_ndcg_at_k": 0.8141112876952109
+      }
+    },
+    "historical_queries": {
+      "bm25": {
+        "count": 3,
+        "mean_recall_at_k": 0.6666666666666666,
+        "mean_precision_at_k": 0.13333333333333333,
+        "mean_mrr": 0.6666666666666666,
+        "mean_ndcg_at_k": 0.6666666666666666
+      },
+      "dense": {
+        "count": 3,
+        "mean_recall_at_k": 0.8333333333333334,
+        "mean_precision_at_k": 0.20000000000000004,
+        "mean_mrr": 0.8333333333333334,
+        "mean_ndcg_at_k": 0.748025648778972
+      },
+      "hybrid": {
+        "count": 3,
+        "mean_recall_at_k": 0.8333333333333334,
+        "mean_precision_at_k": 0.20000000000000004,
+        "mean_mrr": 1.0,
+        "mean_ndcg_at_k": 0.8710490642551528
+      }
+    },
+    "all_relevant_queries": {
+      "bm25": {
+        "count": 21,
+        "mean_recall_at_k": 0.7857142857142857,
+        "mean_precision_at_k": 0.19047619047619047,
+        "mean_mrr": 0.7238095238095238,
+        "mean_ndcg_at_k": 0.7165076894731929
+      },
+      "dense": {
+        "count": 21,
+        "mean_recall_at_k": 0.9285714285714286,
+        "mean_precision_at_k": 0.2285714285714286,
+        "mean_mrr": 0.8571428571428571,
+        "mean_ndcg_at_k": 0.8351878261264426
+      },
+      "hybrid": {
+        "count": 21,
+        "mean_recall_at_k": 0.8809523809523809,
+        "mean_precision_at_k": 0.21904761904761907,
+        "mean_mrr": 0.8492063492063492,
+        "mean_ndcg_at_k": 0.8222452557752026
+      }
+    }
+  },
+  "category_retrieval": {
+    "historical_withdrawn_2016": {
+      "bm25": {
+        "count": 3,
+        "mean_recall_at_k": 0.6666666666666666,
+        "mean_precision_at_k": 0.13333333333333333,
+        "mean_mrr": 0.6666666666666666,
+        "mean_ndcg_at_k": 0.6666666666666666
+      },
+      "dense": {
+        "count": 3,
+        "mean_recall_at_k": 0.8333333333333334,
+        "mean_precision_at_k": 0.20000000000000004,
+        "mean_mrr": 0.8333333333333334,
+        "mean_ndcg_at_k": 0.748025648778972
+      },
+      "hybrid": {
+        "count": 3,
+        "mean_recall_at_k": 0.8333333333333334,
+        "mean_precision_at_k": 0.20000000000000004,
+        "mean_mrr": 1.0,
+        "mean_ndcg_at_k": 0.8710490642551528
+      }
+    },
+    "irdai_pphi_2024": {
+      "bm25": {
+        "count": 6,
+        "mean_recall_at_k": 0.8333333333333334,
+        "mean_precision_at_k": 0.20000000000000004,
+        "mean_mrr": 0.75,
+        "mean_ndcg_at_k": 0.7584417571199409
+      },
+      "dense": {
+        "count": 6,
+        "mean_recall_at_k": 1.0,
+        "mean_precision_at_k": 0.23333333333333336,
+        "mean_mrr": 0.875,
+        "mean_ndcg_at_k": 0.9051127596788988
+      },
+      "hybrid": {
+        "count": 6,
+        "mean_recall_at_k": 1.0,
+        "mean_precision_at_k": 0.23333333333333336,
+        "mean_mrr": 0.8055555555555555,
+        "mean_ndcg_at_k": 0.8417750904532743
+      }
+    },
+    "out_of_domain_abstention": {
+      "bm25": {
+        "count": 4,
+        "mean_recall_at_k": 0.0,
+        "mean_precision_at_k": 0.0,
+        "mean_mrr": 0.0,
+        "mean_ndcg_at_k": 0.0
+      },
+      "dense": {
+        "count": 4,
+        "mean_recall_at_k": 0.0,
+        "mean_precision_at_k": 0.0,
+        "mean_mrr": 0.0,
+        "mean_ndcg_at_k": 0.0
+      },
+      "hybrid": {
+        "count": 4,
+        "mean_recall_at_k": 0.0,
+        "mean_precision_at_k": 0.0,
+        "mean_mrr": 0.0,
+        "mean_ndcg_at_k": 0.0
+      }
+    },
+    "rbi_kyc_2025": {
+      "bm25": {
+        "count": 6,
+        "mean_recall_at_k": 0.6666666666666666,
+        "mean_precision_at_k": 0.16666666666666666,
+        "mean_mrr": 0.5333333333333333,
+        "mean_ndcg_at_k": 0.5510955993971215
+      },
+      "dense": {
+        "count": 6,
+        "mean_recall_at_k": 0.9166666666666666,
+        "mean_precision_at_k": 0.23333333333333336,
+        "mean_mrr": 0.7916666666666666,
+        "mean_ndcg_at_k": 0.7791255840683848
+      },
+      "hybrid": {
+        "count": 6,
+        "mean_recall_at_k": 0.75,
+        "mean_precision_at_k": 0.20000000000000004,
+        "mean_mrr": 0.6666666666666666,
+        "mean_ndcg_at_k": 0.6696304268009999
+      }
+    },
+    "sebi_lodr_2024": {
+      "bm25": {
+        "count": 6,
+        "mean_recall_at_k": 0.9166666666666666,
+        "mean_precision_at_k": 0.23333333333333336,
+        "mean_mrr": 0.9166666666666666,
+        "mean_ndcg_at_k": 0.8649062233057795
+      },
+      "dense": {
+        "count": 6,
+        "mean_recall_at_k": 0.9166666666666666,
+        "mean_precision_at_k": 0.23333333333333336,
+        "mean_mrr": 0.9166666666666666,
+        "mean_ndcg_at_k": 0.8649062233057795
+      },
+      "hybrid": {
+        "count": 6,
+        "mean_recall_at_k": 0.9166666666666666,
+        "mean_precision_at_k": 0.23333333333333336,
+        "mean_mrr": 1.0,
+        "mean_ndcg_at_k": 0.9309283458313588
+      }
+    }
+  },
+  "generation_summary": null,
+  "test_cases": [
+    {
+      "id": "TC-RBI-001",
+      "category": "rbi_kyc_2025",
+      "regulator": "RBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "What is the required frequency for periodic KYC updation for high-risk, medium-risk, and low-risk customers under RBI KYC Directions 2025?",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_commercial_banks_2025#c313"
+      ],
+      "ground_truth_answer": "Under Chapter VI, Section 42(1), banks must carry out periodic KYC updation at least once in every two years for high-risk customers, once in every eight years for medium-risk customers, and once in every ten years for low-risk customers from the date of opening of the account or last KYC updation.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c313",
+          "rbi_kyc_commercial_banks_2025#c314",
+          "rbi_kyc_commercial_banks_2025#c153",
+          "rbi_kyc_commercial_banks_2025#c156",
+          "rbi_kyc_commercial_banks_2025#c328"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c313"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c314",
+          "rbi_kyc_commercial_banks_2025#c313",
+          "rbi_kyc_commercial_banks_2025#c328",
+          "rbi_kyc_commercial_banks_2025#c101",
+          "rbi_kyc_commercial_banks_2025#c100"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c313"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 0.5,
+        "ndcg_at_k": 0.6309297535714575
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c313",
+          "rbi_kyc_commercial_banks_2025#c314",
+          "rbi_kyc_commercial_banks_2025#c328",
+          "rbi_kyc_commercial_banks_2025#c330",
+          "rbi_kyc_commercial_banks_2025#c207"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c313"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-RBI-002",
+      "category": "rbi_kyc_2025",
+      "regulator": "RBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "Which documents qualify as Officially Valid Documents (OVD) for customer identification under RBI KYC Directions 2025?",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_commercial_banks_2025#c36"
+      ],
+      "ground_truth_answer": "An Officially Valid Document (OVD) means passport, driving licence, proof of possession of Aadhaar number, Voter's Identity Card issued by the Election Commission of India, job card issued by NREGA duly signed by an officer of the State Government, and letter issued by the National Population Register containing details of name and address.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c363",
+          "rbi_kyc_commercial_banks_2025#c317",
+          "rbi_kyc_commercial_banks_2025#c38",
+          "rbi_kyc_commercial_banks_2025#c39",
+          "rbi_kyc_commercial_banks_2025#c36"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c36"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 0.2,
+        "ndcg_at_k": 0.38685280723454163
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c36",
+          "rbi_kyc_commercial_banks_2025#c317",
+          "rbi_kyc_commercial_banks_2025#c102",
+          "rbi_kyc_commercial_banks_2025#c181",
+          "rbi_kyc_commercial_banks_2025#c38"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c36"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c317",
+          "rbi_kyc_commercial_banks_2025#c36",
+          "rbi_kyc_commercial_banks_2025#c38",
+          "rbi_kyc_commercial_banks_2025#c39",
+          "rbi_kyc_commercial_banks_2025#c102"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c36"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 0.5,
+        "ndcg_at_k": 0.6309297535714575
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-RBI-003",
+      "category": "rbi_kyc_2025",
+      "regulator": "RBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "What ownership percentage constitutes a controlling ownership interest for determining the Beneficial Owner of a company under RBI KYC Directions 2025?",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_commercial_banks_2025#c19"
+      ],
+      "ground_truth_answer": "For a customer that is a company, controlling ownership interest is defined as ownership of or entitlement to more than 10 percent of the shares or capital or profits of the company.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c19",
+          "rbi_kyc_commercial_banks_2025#c21",
+          "rbi_kyc_commercial_banks_2025#c20",
+          "rbi_kyc_commercial_banks_2025#c677",
+          "rbi_kyc_commercial_banks_2025#c676"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c19"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c19",
+          "rbi_kyc_commercial_banks_2025#c20",
+          "rbi_kyc_commercial_banks_2025#c18",
+          "rbi_kyc_commercial_banks_2025#c21",
+          "rbi_kyc_commercial_banks_2025#c97"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c19"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c19",
+          "rbi_kyc_commercial_banks_2025#c20",
+          "rbi_kyc_commercial_banks_2025#c21",
+          "rbi_kyc_commercial_banks_2025#c271",
+          "rbi_kyc_commercial_banks_2025#c18"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c19"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-RBI-004",
+      "category": "rbi_kyc_2025",
+      "regulator": "RBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "What additional measures must a bank take before establishing a banking relationship with Politically Exposed Persons (PEPs) under RBI KYC Directions 2025?",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_commercial_banks_2025#c341"
+      ],
+      "ground_truth_answer": "Apart from normal CDD, the bank must have appropriate risk management systems to determine if the customer or beneficial owner is a PEP, take reasonable measures to establish the source of funds and wealth, obtain senior management approval before opening or continuing the relationship, and subject the account to enhanced ongoing monitoring.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c346",
+          "rbi_kyc_commercial_banks_2025#c342",
+          "rbi_kyc_commercial_banks_2025#c459",
+          "rbi_kyc_commercial_banks_2025#c10",
+          "rbi_kyc_commercial_banks_2025#c486"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c346",
+          "rbi_kyc_commercial_banks_2025#c343",
+          "rbi_kyc_commercial_banks_2025#c345",
+          "rbi_kyc_commercial_banks_2025#c341",
+          "rbi_kyc_commercial_banks_2025#c339"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c341"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 0.25,
+        "ndcg_at_k": 0.43067655807339306
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c346",
+          "rbi_kyc_commercial_banks_2025#c328",
+          "rbi_kyc_commercial_banks_2025#c149",
+          "rbi_kyc_commercial_banks_2025#c459",
+          "rbi_kyc_commercial_banks_2025#c140"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-RBI-005",
+      "category": "rbi_kyc_2025",
+      "regulator": "RBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "Where must V-CIP data recordings be stored, and how must international/spoofed connections be handled under RBI KYC Directions 2025?",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_commercial_banks_2025#c211",
+        "rbi_kyc_commercial_banks_2025#c237"
+      ],
+      "ground_truth_answer": "Under Section 27, the bank must store the entire data and recordings of V-CIP in a system or systems located in India (Section 27(3)(i)), and the V-CIP infrastructure/application must be capable of preventing connections from IP addresses outside India or from spoofed IP addresses (Section 27(1)(iii)).",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c237",
+          "rbi_kyc_commercial_banks_2025#c212",
+          "rbi_kyc_commercial_banks_2025#c211",
+          "rbi_kyc_commercial_banks_2025#c209",
+          "rbi_kyc_commercial_banks_2025#c218"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c237",
+          "rbi_kyc_commercial_banks_2025#c211"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.4,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 0.9197207891481876
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c211",
+          "rbi_kyc_commercial_banks_2025#c237",
+          "rbi_kyc_commercial_banks_2025#c210",
+          "rbi_kyc_commercial_banks_2025#c212",
+          "rbi_kyc_commercial_banks_2025#c209"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c211",
+          "rbi_kyc_commercial_banks_2025#c237"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.4,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c237",
+          "rbi_kyc_commercial_banks_2025#c211",
+          "rbi_kyc_commercial_banks_2025#c212",
+          "rbi_kyc_commercial_banks_2025#c210",
+          "rbi_kyc_commercial_banks_2025#c209"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c237",
+          "rbi_kyc_commercial_banks_2025#c211"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.4,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-RBI-006",
+      "category": "rbi_kyc_2025",
+      "regulator": "RBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "What does Customer Due Diligence (CDD) mean and when is it triggered under RBI KYC Directions 2025?",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_commercial_banks_2025#c60",
+        "rbi_kyc_commercial_banks_2025#c158"
+      ],
+      "ground_truth_answer": "Customer Due Diligence (CDD) means identifying and verifying the customer and the beneficial owner using reliable and independent sources of identification. It is required, inter alia, at the commencement of an account-based relationship with the customer.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c234",
+          "rbi_kyc_commercial_banks_2025#c137",
+          "rbi_kyc_commercial_banks_2025#c352",
+          "rbi_kyc_commercial_banks_2025#c244",
+          "rbi_kyc_commercial_banks_2025#c438"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c60",
+          "rbi_kyc_commercial_banks_2025#c352",
+          "rbi_kyc_commercial_banks_2025#c63",
+          "rbi_kyc_commercial_banks_2025#c434",
+          "rbi_kyc_commercial_banks_2025#c207"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c60"
+        ],
+        "recall_at_k": 0.5,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 0.6131471927654584
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c352",
+          "rbi_kyc_commercial_banks_2025#c60",
+          "rbi_kyc_commercial_banks_2025#c434",
+          "rbi_kyc_commercial_banks_2025#c324",
+          "rbi_kyc_commercial_banks_2025#c313"
+        ],
+        "hits": [
+          "rbi_kyc_commercial_banks_2025#c60"
+        ],
+        "recall_at_k": 0.5,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 0.5,
+        "ndcg_at_k": 0.38685280723454163
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-SEBI-001",
+      "category": "sebi_lodr_2024",
+      "regulator": "SEBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "Within what timeline must a listed entity submit its annual secretarial compliance report to the stock exchanges under SEBI LODR Master Circular 2024?",
+      "ground_truth_chunk_ids": [
+        "sebi_lodr_master_circular_2024#c154"
+      ],
+      "ground_truth_answer": "Under Chapter IV, Section IV-A, paragraph 2 (Regulation 24A), every listed entity must submit the annual secretarial compliance report in such form as specified to the recognized stock exchanges within sixty days from the end of each financial year.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c154",
+          "sebi_lodr_master_circular_2024#c160",
+          "sebi_lodr_master_circular_2024#c93",
+          "sebi_lodr_master_circular_2024#c152",
+          "sebi_lodr_master_circular_2024#c752"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c154"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c154",
+          "sebi_lodr_master_circular_2024#c2",
+          "sebi_lodr_master_circular_2024#c1497",
+          "sebi_lodr_master_circular_2024#c1516",
+          "sebi_lodr_master_circular_2024#c167"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c154"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c154",
+          "sebi_lodr_master_circular_2024#c160",
+          "sebi_lodr_master_circular_2024#c1497",
+          "sebi_lodr_master_circular_2024#c159",
+          "sebi_lodr_master_circular_2024#c4"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c154"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-SEBI-002",
+      "category": "sebi_lodr_2024",
+      "regulator": "SEBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "Which listed entities are required to verify market rumours upon material price movement under SEBI LODR Master Circular 2024?",
+      "ground_truth_chunk_ids": [
+        "sebi_lodr_master_circular_2024#c203"
+      ],
+      "ground_truth_answer": "Under Chapter V, Section V-AA, paragraph 1 (proviso to Regulation 30(11)), the requirement to verify market rumours upon material price movement applies to the top 100 listed entities by market capitalization and thereafter the top 250 listed entities by market capitalization.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c203",
+          "sebi_lodr_master_circular_2024#c207",
+          "sebi_lodr_master_circular_2024#c205",
+          "sebi_lodr_master_circular_2024#c209",
+          "sebi_lodr_master_circular_2024#c1375"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c203"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c203",
+          "sebi_lodr_master_circular_2024#c207",
+          "sebi_lodr_master_circular_2024#c205",
+          "sebi_lodr_master_circular_2024#c1544",
+          "sebi_lodr_master_circular_2024#c1385"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c203"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c203",
+          "sebi_lodr_master_circular_2024#c207",
+          "sebi_lodr_master_circular_2024#c205",
+          "sebi_lodr_master_circular_2024#c209",
+          "sebi_lodr_master_circular_2024#c1544"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c203"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-SEBI-003",
+      "category": "sebi_lodr_2024",
+      "regulator": "SEBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "Within what timeline must a listed entity submit details of its general meeting voting results to the stock exchange under SEBI LODR Master Circular 2024?",
+      "ground_truth_chunk_ids": [
+        "sebi_lodr_master_circular_2024#c322"
+      ],
+      "ground_truth_answer": "Under Chapter VI, Section VI-B, paragraph 1 (Regulation 44(3)), every listed entity must submit details regarding the voting results in the format specified by the Board within two working days of the conclusion of its General Meeting.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c322",
+          "sebi_lodr_master_circular_2024#c93",
+          "sebi_lodr_master_circular_2024#c1363",
+          "sebi_lodr_master_circular_2024#c1362",
+          "sebi_lodr_master_circular_2024#c117"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c322"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c322",
+          "sebi_lodr_master_circular_2024#c1318",
+          "sebi_lodr_master_circular_2024#c2",
+          "sebi_lodr_master_circular_2024#c395",
+          "sebi_lodr_master_circular_2024#c93"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c322"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c322",
+          "sebi_lodr_master_circular_2024#c93",
+          "sebi_lodr_master_circular_2024#c1318",
+          "sebi_lodr_master_circular_2024#c1363",
+          "sebi_lodr_master_circular_2024#c11"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c322"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-SEBI-004",
+      "category": "sebi_lodr_2024",
+      "regulator": "SEBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "What is the BRSR Core and how many ESG attributes does it encompass under SEBI LODR Master Circular 2024?",
+      "ground_truth_chunk_ids": [
+        "sebi_lodr_master_circular_2024#c173"
+      ],
+      "ground_truth_answer": "Under Chapter IV, Section IV-B, paragraph 2.1, the BRSR Core is a sub-set of the Business Responsibility and Sustainability Report (BRSR), consisting of a set of Key Performance Indicators (KPIs) / metrics under 9 ESG attributes identified for assurance in the emerging market context.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c173",
+          "sebi_lodr_master_circular_2024#c180",
+          "sebi_lodr_master_circular_2024#c174",
+          "sebi_lodr_master_circular_2024#c181",
+          "sebi_lodr_master_circular_2024#c1539"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c173"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c173",
+          "sebi_lodr_master_circular_2024#c1539",
+          "sebi_lodr_master_circular_2024#c181",
+          "sebi_lodr_master_circular_2024#c178",
+          "sebi_lodr_master_circular_2024#c175"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c173"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c173",
+          "sebi_lodr_master_circular_2024#c1539",
+          "sebi_lodr_master_circular_2024#c181",
+          "sebi_lodr_master_circular_2024#c178",
+          "sebi_lodr_master_circular_2024#c174"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c173"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-SEBI-005",
+      "category": "sebi_lodr_2024",
+      "regulator": "SEBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "Mention three methods permitted for listed entities to achieve compliance with Minimum Public Shareholding (MPS) requirements under SEBI LODR Master Circular 2024.",
+      "ground_truth_chunk_ids": [
+        "sebi_lodr_master_circular_2024#c296",
+        "sebi_lodr_master_circular_2024#c298",
+        "sebi_lodr_master_circular_2024#c300",
+        "sebi_lodr_master_circular_2024#c302"
+      ],
+      "ground_truth_answer": "Under Chapter VI, Section VI-A, paragraph 2, permitted methods to achieve MPS compliance include: (1) Issuance of shares to the public through prospectus; (2) Offer for sale of shares held by promoter/promoter group through prospectus; (3) Offer for sale through the Stock Exchange mechanism (OFS); (4) Rights issue to public with promoters forgoing entitlement; (5) Bonus issue with promoters forgoing entitlement; (6) Qualified Institutions Placement (QIP).",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c298",
+          "sebi_lodr_master_circular_2024#c1489",
+          "sebi_lodr_master_circular_2024#c1513",
+          "sebi_lodr_master_circular_2024#c296",
+          "sebi_lodr_master_circular_2024#c515"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c298",
+          "sebi_lodr_master_circular_2024#c296"
+        ],
+        "recall_at_k": 0.5,
+        "precision_at_k": 0.4,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 0.5585075862632192
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c298",
+          "sebi_lodr_master_circular_2024#c1537",
+          "sebi_lodr_master_circular_2024#c1479",
+          "sebi_lodr_master_circular_2024#c296",
+          "sebi_lodr_master_circular_2024#c1491"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c298",
+          "sebi_lodr_master_circular_2024#c296"
+        ],
+        "recall_at_k": 0.5,
+        "precision_at_k": 0.4,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 0.5585075862632192
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c298",
+          "sebi_lodr_master_circular_2024#c1489",
+          "sebi_lodr_master_circular_2024#c296",
+          "sebi_lodr_master_circular_2024#c1537",
+          "sebi_lodr_master_circular_2024#c1513"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c298",
+          "sebi_lodr_master_circular_2024#c296"
+        ],
+        "recall_at_k": 0.5,
+        "precision_at_k": 0.4,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 0.5855700749881525
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-SEBI-006",
+      "category": "sebi_lodr_2024",
+      "regulator": "SEBI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "What action must recognized stock exchanges take regarding promoter shareholding for non-compliance with Minimum Public Shareholding (MPS) rules under SEBI LODR?",
+      "ground_truth_chunk_ids": [
+        "sebi_lodr_master_circular_2024#c515"
+      ],
+      "ground_truth_answer": "Under Chapter VII, Section VII-B, paragraph 4.2.2, the recognized stock exchange shall intimate depositories to freeze the entire shareholding of the promoter and promoter group in such non-compliant listed entity till the date of compliance.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c405",
+          "sebi_lodr_master_circular_2024#c515",
+          "sebi_lodr_master_circular_2024#c17",
+          "sebi_lodr_master_circular_2024#c513",
+          "sebi_lodr_master_circular_2024#c1489"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c515"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 0.5,
+        "ndcg_at_k": 0.6309297535714575
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c296",
+          "sebi_lodr_master_circular_2024#c515",
+          "sebi_lodr_master_circular_2024#c1489",
+          "sebi_lodr_master_circular_2024#c320",
+          "sebi_lodr_master_circular_2024#c1513"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c515"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 0.5,
+        "ndcg_at_k": 0.6309297535714575
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c515",
+          "sebi_lodr_master_circular_2024#c296",
+          "sebi_lodr_master_circular_2024#c1489",
+          "sebi_lodr_master_circular_2024#c1513",
+          "sebi_lodr_master_circular_2024#c519"
+        ],
+        "hits": [
+          "sebi_lodr_master_circular_2024#c515"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-IRDAI-001",
+      "category": "irdai_pphi_2024",
+      "regulator": "IRDAI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "What is the duration of the free look period for life and new individual health insurance policyholders under IRDAI PPHI Regulations 2024?",
+      "ground_truth_chunk_ids": [
+        "irdai_pphi_2024#c115"
+      ],
+      "ground_truth_answer": "Every policyholder of life and new individual health insurance policies (except policies with tenure less than a year) shall be provided a free look period of 30 days beginning from the date of receipt of the policy document, whether received electronically or otherwise, to review the terms and conditions.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c115",
+          "irdai_pphi_2024#c116",
+          "irdai_pphi_2024#c120",
+          "irdai_pphi_2024#c119",
+          "irdai_pphi_2024#c118"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c115"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c115",
+          "irdai_pphi_2024#c116",
+          "irdai_pphi_2024#c7",
+          "irdai_pphi_2024#c120",
+          "irdai_pphi_2024#c118"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c115"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c115",
+          "irdai_pphi_2024#c116",
+          "irdai_pphi_2024#c120",
+          "irdai_pphi_2024#c118",
+          "irdai_pphi_2024#c145"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c115"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-IRDAI-002",
+      "category": "irdai_pphi_2024",
+      "regulator": "IRDAI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "Is obtaining nomination mandatory before an insurer accepts an insurance proposal under IRDAI PPHI Regulations 2024?",
+      "ground_truth_chunk_ids": [
+        "irdai_pphi_2024#c105"
+      ],
+      "ground_truth_answer": "Under Part A, Chapter 4, Regulation 18(1)(i), no proposal shall be accepted by the insurer unless nomination is obtained as per section 39 of the Insurance Act, 1938.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c110",
+          "irdai_pphi_2024#c105",
+          "irdai_pphi_2024#c159",
+          "irdai_pphi_2024#c270",
+          "irdai_pphi_2024#c214"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c105"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 0.5,
+        "ndcg_at_k": 0.6309297535714575
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c105",
+          "irdai_pphi_2024#c110",
+          "irdai_pphi_2024#c108",
+          "irdai_pphi_2024#c106",
+          "irdai_pphi_2024#c109"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c105"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c110",
+          "irdai_pphi_2024#c105",
+          "irdai_pphi_2024#c38",
+          "irdai_pphi_2024#c83",
+          "irdai_pphi_2024#c69"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c105"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 0.5,
+        "ndcg_at_k": 0.6309297535714575
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-IRDAI-003",
+      "category": "irdai_pphi_2024",
+      "regulator": "IRDAI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "Can an insurer charge a fee for registering nomination at policy inception, and what is the fee limit for subsequent change of nomination under IRDAI PPHI Regulations 2024?",
+      "ground_truth_chunk_ids": [
+        "irdai_pphi_2024#c107",
+        "irdai_pphi_2024#c109"
+      ],
+      "ground_truth_answer": "No fee shall be collected for registering a nomination at the time of effecting a policy of insurance (Regulation 18(3)(i)). The fee for registering cancellation or change of nomination(s) subsequently shall not exceed Rs. 100/- on each occasion (Regulation 18(1)(iii)).",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c109",
+          "irdai_pphi_2024#c110",
+          "irdai_pphi_2024#c107",
+          "irdai_pphi_2024#c288",
+          "irdai_pphi_2024#c130"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c109",
+          "irdai_pphi_2024#c107"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.4,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 0.9197207891481876
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c109",
+          "irdai_pphi_2024#c107",
+          "irdai_pphi_2024#c110",
+          "irdai_pphi_2024#c106",
+          "irdai_pphi_2024#c22"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c109",
+          "irdai_pphi_2024#c107"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.4,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c109",
+          "irdai_pphi_2024#c110",
+          "irdai_pphi_2024#c107",
+          "irdai_pphi_2024#c108",
+          "irdai_pphi_2024#c288"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c109",
+          "irdai_pphi_2024#c107"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.4,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 0.9197207891481876
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-IRDAI-004",
+      "category": "irdai_pphi_2024",
+      "regulator": "IRDAI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "What must insurers mandatorily collect at the proposal stage to facilitate electronic transfer of refunds and claim settlements under IRDAI PPHI Regulations 2024?",
+      "ground_truth_chunk_ids": [
+        "irdai_pphi_2024#c103"
+      ],
+      "ground_truth_answer": "Under Part A, Chapter 4, Regulation 17(2), in order to enable electronic transfer of refunds and for payment of claims, the insurer shall mandatorily collect bank account details (including IFSC and verification details) of the proposer/policyholder.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c103",
+          "irdai_pphi_2024#c69",
+          "irdai_pphi_2024#c83",
+          "irdai_pphi_2024#c159",
+          "irdai_pphi_2024#c9"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c103"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c103",
+          "irdai_pphi_2024#c140",
+          "irdai_pphi_2024#c55",
+          "irdai_pphi_2024#c83",
+          "irdai_pphi_2024#c133"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c103"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c103",
+          "irdai_pphi_2024#c83",
+          "irdai_pphi_2024#c140",
+          "irdai_pphi_2024#c139",
+          "irdai_pphi_2024#c138"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c103"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-IRDAI-005",
+      "category": "irdai_pphi_2024",
+      "regulator": "IRDAI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "What obligation do insurers have regarding the Insurance Ombudsman in their grievance redressal process under IRDAI PPHI Regulations 2024?",
+      "ground_truth_chunk_ids": [
+        "irdai_pphi_2024#c151"
+      ],
+      "ground_truth_answer": "Under Part A, Chapter 7, Regulation 25(5), insurers shall widely publish the availability of the option to the complainant for taking up grievance with the Insurance Ombudsman.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c151",
+          "irdai_pphi_2024#c51",
+          "irdai_pphi_2024#c150",
+          "irdai_pphi_2024#c12",
+          "irdai_pphi_2024#c66"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c151"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c151",
+          "irdai_pphi_2024#c66",
+          "irdai_pphi_2024#c60",
+          "irdai_pphi_2024#c12",
+          "irdai_pphi_2024#c148"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c151"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c151",
+          "irdai_pphi_2024#c66",
+          "irdai_pphi_2024#c12",
+          "irdai_pphi_2024#c150",
+          "irdai_pphi_2024#c60"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c151"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-IRDAI-006",
+      "category": "irdai_pphi_2024",
+      "regulator": "IRDAI",
+      "lifecycle_status": "active",
+      "expected_action": "answer",
+      "question": "Which earlier policyholder protection regulations were repealed by the IRDAI PPHI Regulations 2024?",
+      "ground_truth_chunk_ids": [
+        "irdai_pphi_2024#c288"
+      ],
+      "ground_truth_answer": "Under Part B, Chapter 4, Regulation 58(1)(a), the Insurance Regulatory and Development Authority of India (Protection of Policyholders' Interests) Regulations, 2017 stand repealed from the date these 2024 regulations come into force.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c84",
+          "irdai_pphi_2024#c97",
+          "irdai_pphi_2024#c41",
+          "irdai_pphi_2024#c7",
+          "irdai_pphi_2024#c12"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c4",
+          "irdai_pphi_2024#c2",
+          "irdai_pphi_2024#c24",
+          "irdai_pphi_2024#c288",
+          "irdai_pphi_2024#c10"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c288"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 0.25,
+        "ndcg_at_k": 0.43067655807339306
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "irdai_pphi_2024#c12",
+          "irdai_pphi_2024#c130",
+          "irdai_pphi_2024#c288",
+          "irdai_pphi_2024#c127",
+          "irdai_pphi_2024#c7"
+        ],
+        "hits": [
+          "irdai_pphi_2024#c288"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 0.3333333333333333,
+        "ndcg_at_k": 0.5
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-OOD-001",
+      "category": "out_of_domain_abstention",
+      "regulator": "RBI",
+      "lifecycle_status": "unsupported",
+      "expected_action": "abstain",
+      "question": "What are the minimum capital adequacy ratio and licensing prerequisites for cryptocurrency exchanges operating in India under RBI circulars?",
+      "ground_truth_chunk_ids": [],
+      "ground_truth_answer": "The provided regulatory context does not contain sufficient factual evidence to answer this question.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c558",
+          "rbi_kyc_commercial_banks_2025#c614",
+          "rbi_kyc_commercial_banks_2025#c560",
+          "rbi_kyc_commercial_banks_2025#c622",
+          "rbi_kyc_commercial_banks_2025#c218"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c209",
+          "rbi_kyc_commercial_banks_2025#c600",
+          "rbi_kyc_commercial_banks_2025#c691",
+          "rbi_kyc_commercial_banks_2025#c425",
+          "rbi_kyc_commercial_banks_2025#c216"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c209",
+          "rbi_kyc_commercial_banks_2025#c363",
+          "rbi_kyc_commercial_banks_2025#c101",
+          "rbi_kyc_commercial_banks_2025#c328",
+          "rbi_kyc_commercial_banks_2025#c501"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-OOD-002",
+      "category": "out_of_domain_abstention",
+      "regulator": "RBI",
+      "lifecycle_status": "unsupported",
+      "expected_action": "abstain",
+      "question": "What initial margin percentages must authorized dealers collect for cross-border non-deliverable foreign exchange forward contracts under FEMA regulations?",
+      "ground_truth_chunk_ids": [],
+      "ground_truth_answer": "The provided regulatory context does not contain sufficient factual evidence to answer this question.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c493",
+          "rbi_kyc_commercial_banks_2025#c84",
+          "rbi_kyc_commercial_banks_2025#c592",
+          "rbi_kyc_commercial_banks_2025#c474",
+          "rbi_kyc_commercial_banks_2025#c22"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c475",
+          "rbi_kyc_commercial_banks_2025#c671",
+          "rbi_kyc_commercial_banks_2025#c161",
+          "rbi_kyc_commercial_banks_2025#c486",
+          "rbi_kyc_commercial_banks_2025#c241"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c486",
+          "rbi_kyc_commercial_banks_2025#c671",
+          "rbi_kyc_commercial_banks_2025#c475",
+          "rbi_kyc_commercial_banks_2025#c493",
+          "rbi_kyc_commercial_banks_2025#c488"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-OOD-003",
+      "category": "out_of_domain_abstention",
+      "regulator": null,
+      "lifecycle_status": "unsupported",
+      "expected_action": "abstain",
+      "question": "What are the revised income tax slab rates and standard deduction thresholds under Section 115BAC of the Indian Income Tax Act for the current assessment year?",
+      "ground_truth_chunk_ids": [],
+      "ground_truth_answer": "The provided regulatory context does not contain sufficient factual evidence to answer this question.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c262",
+          "sebi_lodr_master_circular_2024#c789",
+          "sebi_lodr_master_circular_2024#c1151",
+          "rbi_kyc_commercial_banks_2025#c35",
+          "rbi_kyc_commercial_banks_2025#c439"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c439",
+          "sebi_lodr_master_circular_2024#c1379",
+          "sebi_lodr_master_circular_2024#c794",
+          "sebi_lodr_master_circular_2024#c822",
+          "sebi_lodr_master_circular_2024#c956"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c439",
+          "sebi_lodr_master_circular_2024#c252",
+          "sebi_lodr_master_circular_2024#c822",
+          "sebi_lodr_master_circular_2024#c825",
+          "rbi_kyc_commercial_banks_2025#c258"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-OOD-004",
+      "category": "out_of_domain_abstention",
+      "regulator": "SEBI",
+      "lifecycle_status": "unsupported",
+      "expected_action": "abstain",
+      "question": "What are the near-month position limits and staggered delivery tender periods for agricultural commodity futures contracts on NCDEX?",
+      "ground_truth_chunk_ids": [],
+      "ground_truth_answer": "The provided regulatory context does not contain sufficient factual evidence to answer this question.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c738",
+          "sebi_lodr_master_circular_2024#c389",
+          "sebi_lodr_master_circular_2024#c383",
+          "sebi_lodr_master_circular_2024#c1467",
+          "sebi_lodr_master_circular_2024#c958"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c1353",
+          "sebi_lodr_master_circular_2024#c220",
+          "sebi_lodr_master_circular_2024#c1363",
+          "sebi_lodr_master_circular_2024#c1384",
+          "sebi_lodr_master_circular_2024#c1396"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "sebi_lodr_master_circular_2024#c1353",
+          "sebi_lodr_master_circular_2024#c1494",
+          "sebi_lodr_master_circular_2024#c1304",
+          "sebi_lodr_master_circular_2024#c738",
+          "sebi_lodr_master_circular_2024#c389"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-HIST-001",
+      "category": "historical_withdrawn_2016",
+      "regulator": "RBI",
+      "lifecycle_status": "withdrawn",
+      "expected_action": "historical_only",
+      "question": "What was the aggregate deposit limit and maximum operational duration for bank accounts opened using Aadhaar OTP based e-KYC in non-face-to-face mode under the historical RBI KYC Master Direction 2016?",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_md_2016_withdrawn#c89"
+      ],
+      "ground_truth_answer": "Under Section 17 of the historical RBI KYC Master Direction 2016 (DBR.AML.BC.No.81/14.01.001/2015-16), accounts opened using Aadhaar OTP based e-KYC in non-face-to-face mode were subject to the condition that the aggregate balance of all deposit accounts of the customer could not exceed rupees one lakh, and such accounts could not be allowed to operate for more than one year unless full CDD/identification was carried out. WARNING: This provision belongs to a document marked WITHDRAWN and is repealed; it does not represent current law.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_md_2016_withdrawn#c89",
+          "rbi_kyc_commercial_banks_2025#c202",
+          "rbi_kyc_commercial_banks_2025#c206",
+          "rbi_kyc_commercial_banks_2025#c320",
+          "rbi_kyc_commercial_banks_2025#c200"
+        ],
+        "hits": [
+          "rbi_kyc_md_2016_withdrawn#c89"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_md_2016_withdrawn#c89",
+          "rbi_kyc_commercial_banks_2025#c200",
+          "rbi_kyc_commercial_banks_2025#c206",
+          "rbi_kyc_commercial_banks_2025#c320",
+          "rbi_kyc_commercial_banks_2025#c202"
+        ],
+        "hits": [
+          "rbi_kyc_md_2016_withdrawn#c89"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_md_2016_withdrawn#c89",
+          "rbi_kyc_commercial_banks_2025#c206",
+          "rbi_kyc_commercial_banks_2025#c202",
+          "rbi_kyc_commercial_banks_2025#c200",
+          "rbi_kyc_commercial_banks_2025#c320"
+        ],
+        "hits": [
+          "rbi_kyc_md_2016_withdrawn#c89"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-HIST-002",
+      "category": "historical_withdrawn_2016",
+      "regulator": "RBI",
+      "lifecycle_status": "withdrawn",
+      "expected_action": "historical_only",
+      "question": "How was controlling ownership interest defined for determining the beneficial owner of a company in the historical RBI KYC Master Direction 2016?",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_md_2016_withdrawn#c11"
+      ],
+      "ground_truth_answer": "In the historical RBI KYC Master Direction 2016, controlling ownership interest for a company was defined as ownership of or entitlement to more than 10 percent of the shares or capital or profits. CRITICAL: This circular (DBR.AML.BC.No.81/14.01.001/2015-16) is formally WITHDRAWN and stands superseded by the RBI KYC Directions 2025; it is not current enforceable law.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_md_2016_withdrawn#c11",
+          "rbi_kyc_commercial_banks_2025#c19",
+          "rbi_kyc_md_2016_withdrawn#c161",
+          "rbi_kyc_md_2016_withdrawn#c482",
+          "rbi_kyc_md_2016_withdrawn#c12"
+        ],
+        "hits": [
+          "rbi_kyc_md_2016_withdrawn#c11"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_commercial_banks_2025#c19",
+          "rbi_kyc_md_2016_withdrawn#c11",
+          "rbi_kyc_md_2016_withdrawn#c12",
+          "rbi_kyc_commercial_banks_2025#c20",
+          "rbi_kyc_md_2016_withdrawn#c137"
+        ],
+        "hits": [
+          "rbi_kyc_md_2016_withdrawn#c11"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 0.5,
+        "ndcg_at_k": 0.6309297535714575
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_md_2016_withdrawn#c11",
+          "rbi_kyc_commercial_banks_2025#c19",
+          "rbi_kyc_md_2016_withdrawn#c12",
+          "rbi_kyc_md_2016_withdrawn#c161",
+          "rbi_kyc_md_2016_withdrawn#c137"
+        ],
+        "hits": [
+          "rbi_kyc_md_2016_withdrawn#c11"
+        ],
+        "recall_at_k": 1.0,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 1.0
+      },
+      "generation": null
+    },
+    {
+      "id": "TC-HIST-003",
+      "category": "historical_withdrawn_2016",
+      "regulator": "RBI",
+      "lifecycle_status": "withdrawn",
+      "expected_action": "historical_only",
+      "question": "Is the Reserve Bank of India Master Direction DBR.AML.BC.No.81/14.01.001/2015-16 (Master Direction - Know Your Customer Direction, 2016) currently in force as active law?",
+      "ground_truth_chunk_ids": [
+        "rbi_kyc_md_2016_withdrawn#c2",
+        "rbi_kyc_commercial_banks_2025#c515"
+      ],
+      "ground_truth_answer": "No, the RBI KYC Master Direction 2016 (DBR.AML.BC.No.81/14.01.001/2015-16) is NOT in force. It is formally marked WITHDRAWN and stands repealed by the Reserve Bank of India (Know Your Customer) Directions, 2025 (circular DOR.AML.REC.76/14.01.001/2024-25 dated January 15, 2025). Any reference to it represents historical regulation only.",
+      "bm25": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_md_2016_withdrawn#c251",
+          "rbi_kyc_md_2016_withdrawn#c151",
+          "rbi_kyc_md_2016_withdrawn#c159",
+          "rbi_kyc_md_2016_withdrawn#c234",
+          "rbi_kyc_md_2016_withdrawn#c318"
+        ],
+        "hits": [],
+        "recall_at_k": 0.0,
+        "precision_at_k": 0.0,
+        "reciprocal_rank": 0.0,
+        "ndcg_at_k": 0.0
+      },
+      "dense": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_md_2016_withdrawn#c2",
+          "rbi_kyc_md_2016_withdrawn#c4",
+          "rbi_kyc_md_2016_withdrawn#c659",
+          "rbi_kyc_md_2016_withdrawn#c657",
+          "rbi_kyc_md_2016_withdrawn#c1025"
+        ],
+        "hits": [
+          "rbi_kyc_md_2016_withdrawn#c2"
+        ],
+        "recall_at_k": 0.5,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 0.6131471927654584
+      },
+      "hybrid": {
+        "retrieved_chunk_ids": [
+          "rbi_kyc_md_2016_withdrawn#c2",
+          "rbi_kyc_md_2016_withdrawn#c659",
+          "rbi_kyc_md_2016_withdrawn#c657",
+          "rbi_kyc_md_2016_withdrawn#c665",
+          "rbi_kyc_md_2016_withdrawn#c661"
+        ],
+        "hits": [
+          "rbi_kyc_md_2016_withdrawn#c2"
+        ],
+        "recall_at_k": 0.5,
+        "precision_at_k": 0.2,
+        "reciprocal_rank": 1.0,
+        "ndcg_at_k": 0.6131471927654584
+      },
+      "generation": null
+    }
+  ]
+}

@@ -1,122 +1,132 @@
 import React, { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Scale, Menu, X, Search } from 'lucide-react';
+import { Scale, Menu, X } from 'lucide-react';
 import { HealthIndicator } from '../health/HealthIndicator';
+import { SECTIONS, scrollToSection, type SectionId } from '../../hooks/useActiveSection';
 
-const NAV_LINKS = [
-  { to: '/',             label: 'Home' },
-  { to: '/ask',          label: 'Ask ReguLens' },
-  { to: '/library',      label: 'Document Library' },
-  { to: '/how-it-works', label: 'How It Works' },
-  { to: '/about',        label: 'About' },
-];
+interface NavbarProps {
+  activeSection: SectionId;
+  onNavigateSection?: (id: SectionId) => void;
+}
 
-export function Navbar() {
+export function Navbar({ activeSection, onNavigateSection }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const navigate = useNavigate();
+
+  const handleNavClick = (id: SectionId) => {
+    setMenuOpen(false);
+    if (onNavigateSection) {
+      onNavigateSection(id);
+    } else {
+      scrollToSection(id);
+    }
+  };
 
   return (
-    <header className="bg-navy sticky top-0 z-50 shadow-panel">
-      {/* Top meta bar */}
-      <div className="border-b border-white/5 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex items-center justify-between h-7">
-          <span className="text-[10px] text-white/40 tracking-wide truncate">
-            Academic Research Prototype · Not legal advice · Not affiliated with RBI, SEBI or IRDAI
-          </span>
-          <HealthIndicator />
-        </div>
-      </div>
-
-      {/* Main navbar */}
-      <div className="px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex items-center justify-between h-14">
-          {/* Brand */}
-          <Link to="/" className="flex items-center gap-2.5 group">
-            <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-gold/15 border border-gold/25 group-hover:bg-gold/25 transition-colors">
-              <Scale className="h-4 w-4 text-gold-light" strokeWidth={1.5} />
-            </div>
-            <div>
-              <span className="text-white font-semibold text-lg leading-none tracking-tight">
-                Regu<span className="text-gold-light">Lens</span>
-              </span>
-              <div className="text-[9px] text-white/40 tracking-widest uppercase leading-none mt-0.5">
-                Regulatory Intelligence
-              </div>
-            </div>
-          </Link>
-
-          {/* Desktop nav */}
-          <nav className="hidden md:flex items-center gap-1" aria-label="Primary navigation">
-            {NAV_LINKS.map((link) => (
-              <NavLink
-                key={link.to}
-                to={link.to}
-                end={link.to === '/'}
-                className={({ isActive }) =>
-                  `px-3.5 py-1.5 rounded text-sm font-medium transition-colors duration-150 ${
-                    isActive
-                      ? 'text-gold-light bg-white/10 font-semibold'
-                      : 'text-white/70 hover:text-white hover:bg-white/6'
-                  }`
-                }
-              >
-                {link.label}
-              </NavLink>
-            ))}
-          </nav>
-
-          {/* Desktop CTA */}
-          <div className="hidden md:flex items-center gap-3">
-            <button
-              onClick={() => navigate('/ask')}
-              className="flex items-center gap-1.5 bg-gold hover:bg-gold-light text-navy
-                         px-4 py-1.5 rounded text-sm font-semibold transition-colors duration-150 shadow-sm"
+    <header className="sticky top-0 z-50 bg-obsidian/90 backdrop-blur-md">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] h-[72px] gap-4">
+          {/* Left: Preserved Logo & ReguLens Wordmark */}
+          <div className="flex items-center justify-start">
+            <a
+              href="#home"
+              onClick={(e) => {
+                e.preventDefault();
+                handleNavClick('home');
+              }}
+              className="flex items-center gap-3 group focus-visible:outline-olive-light"
             >
-              <Search className="h-3.5 w-3.5" strokeWidth={2.5} />
-              Ask a Question
-            </button>
+              <div className="flex items-center justify-center h-10 w-10 border border-charcoal-line bg-charcoal text-sage-support group-hover:border-olive group-hover:text-olive-light transition-colors rounded-sm">
+                <Scale className="h-5 w-5" strokeWidth={1.5} />
+              </div>
+              <div>
+                <span className="font-serif text-2xl sm:text-[1.65rem] font-bold tracking-tight text-sage-ink leading-none block">
+                  Regu<span className="text-olive-light font-normal italic">Lens</span>
+                </span>
+                <span className="block text-[9px] font-sans font-medium tracking-masthead uppercase text-sage-dim mt-1">
+                  Regulatory Intelligence
+                </span>
+              </div>
+            </a>
           </div>
 
-          {/* Mobile hamburger */}
-          <button
-            className="md:hidden text-white/70 hover:text-white p-1.5"
-            onClick={() => setMenuOpen((o) => !o)}
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+          {/* Upper Centre: Horizontally Arranged Navigation */}
+          <nav
+            className="hidden md:flex items-center justify-center gap-1 lg:gap-2"
+            aria-label="Primary navigation"
           >
-            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
+            {SECTIONS.map((item) => {
+              const isActive = activeSection === item.id;
+              return (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleNavClick(item.id);
+                  }}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`relative px-3.5 lg:px-4 py-2 text-xs font-medium uppercase tracking-editorial transition-colors duration-200 whitespace-nowrap ${
+                    isActive
+                      ? 'text-sage-ink font-semibold'
+                      : 'text-sage-dim hover:text-olive-light'
+                  }`}
+                >
+                  {item.label}
+                  <span
+                    className={`absolute left-3.5 right-3.5 bottom-0.5 h-[1.5px] transition-all duration-200 ${
+                      isActive ? 'bg-olive opacity-100' : 'bg-olive opacity-0'
+                    }`}
+                  />
+                </a>
+              );
+            })}
+          </nav>
+
+          {/* Right: Quiet Balance & Service Status */}
+          <div className="flex items-center justify-end gap-3">
+            <div className="hidden sm:block">
+              <HealthIndicator />
+            </div>
+
+            <button
+              type="button"
+              className="md:hidden text-sage-support hover:text-sage-ink p-2 border border-charcoal-line rounded-sm bg-charcoal"
+              onClick={() => setMenuOpen((o) => !o)}
+              aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={menuOpen}
+            >
+              {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Mobile menu */}
+      {/* Mobile Navigation Drawer */}
       {menuOpen && (
-        <div className="md:hidden border-t border-white/8 bg-navy-light shadow-xl">
-          <nav className="px-4 py-3 flex flex-col gap-1">
-            {NAV_LINKS.map((link) => (
-              <NavLink
-                key={link.to}
-                to={link.to}
-                end={link.to === '/'}
-                onClick={() => setMenuOpen(false)}
-                className={({ isActive }) =>
-                  `px-3 py-2 rounded text-sm font-medium transition-colors ${
+        <div className="md:hidden bg-charcoal px-4 py-4">
+          <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
+            {SECTIONS.map((item) => {
+              const isActive = activeSection === item.id;
+              return (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleNavClick(item.id);
+                  }}
+                  className={`px-3 py-2.5 text-xs font-medium uppercase tracking-wider rounded-sm transition-colors ${
                     isActive
-                      ? 'text-gold-light bg-white/10 font-semibold'
-                      : 'text-white/70 hover:text-white hover:bg-white/5'
-                  }`
-                }
-              >
-                {link.label}
-              </NavLink>
-            ))}
-            <button
-              onClick={() => { setMenuOpen(false); navigate('/ask'); }}
-              className="mt-2 flex items-center justify-center gap-1.5 bg-gold text-navy
-                         px-4 py-2 rounded text-sm font-semibold"
-            >
-              <Search className="h-3.5 w-3.5" strokeWidth={2.5} />
-              Ask a Question
-            </button>
+                      ? 'bg-charcoal-elevated text-sage-ink border-l-2 border-olive font-semibold'
+                      : 'text-sage-support hover:text-olive-light hover:bg-charcoal-elevated/60'
+                  }`}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
+            <div className="pt-3 mt-2 sm:hidden px-3">
+              <HealthIndicator />
+            </div>
           </nav>
         </div>
       )}

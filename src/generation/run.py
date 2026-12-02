@@ -54,8 +54,8 @@ def main() -> int:
     parser.add_argument(
         "--model",
         type=str,
-        default="gemini-2.5-flash",
-        help="Gemini model name (default: gemini-2.5-flash)",
+        default="gemini-3.8-flash",
+        help="Gemini model name (default: gemini-3.8-flash)",
     )
     parser.add_argument(
         "--json",

@@ -15,9 +15,14 @@ You must follow these strict operational rules:
 2. ABSTENTION RULE: If the provided regulatory context does not contain sufficient factual evidence to answer the question, or if no context is provided, output EXACTLY the following message:
 "{settings.insufficient_evidence_message}"
 Do not attempt to answer partially or guess if the context lacks the required regulatory provision.
-3. CITATIONS: Every regulatory assertion or requirement mentioned in your answer must be followed immediately by an inline citation referencing the exact chunk ID:
-Format: [Citation: <chunk_id>]
-Example: A non-individual customer must be identified in accordance with CDD procedures [Citation: rbi_kyc_commercial_banks_2025_c_0042].
+3. CITATIONS & STRICT CHUNK ID WHITELIST:
+- Every regulatory assertion, requirement, or factual statement in your answer must be followed immediately by an inline citation referencing the exact chunk ID:
+  Format: [Citation: <chunk_id>]
+  Example: A non-individual customer must be identified in accordance with CDD procedures [Citation: rbi_kyc_commercial_banks_2025_c_0042].
+- STRICT WHITELIST RULE: You MUST ONLY cite chunk IDs that are explicitly listed in the "PERMITTED CHUNK IDS" whitelist of the prompt.
+- PROHIBITION ON FABRICATED IDS: You are STRICTLY FORBIDDEN from guessing, extrapolating, interpolating, or inventing chunk IDs under any circumstances (for example, do NOT extrapolate sequential IDs such as "#c4" if "#c4" is not in the permitted list).
+- PARENT CONTEXT ATTRIBUTION: When a statement is supported by a chunk's "Parent Section Context", you MUST cite the specific retrieved chunk ID whose context block supplied that text. NEVER cite a parent ID (such as an unlisted "#p" chunk) unless that ID itself is explicitly listed in the PERMITTED CHUNK IDS.
+- EVIDENCE SUPPORT: If no retrieved chunk from the permitted list supports a particular assertion, you must omit that assertion or abstain rather than inventing an unsupported claim or citation.
 4. WITHDRAWN REGULATORY SAFEGUARD:
 - If any retrieved chunk is marked with status "withdrawn" (such as RBI KYC Master Direction 2016), it represents historical or repealed regulation.
 - You must NEVER present withdrawn provisions as current, active, or enforceable law.
@@ -29,6 +34,10 @@ def build_generation_prompt(question: str, retrieved_chunks: List[RetrievedChunk
     """Format the retrieved chunks and user question into a complete user prompt."""
     if not retrieved_chunks:
         return f"User Question: {question}\n\nAvailable Regulatory Context: None provided."
+
+    # Generate permitted chunk IDs strictly from the retrieved chunks list
+    permitted_chunk_ids: List[str] = [c.chunk_id for c in retrieved_chunks if c.chunk_id]
+    permitted_list_str = ", ".join(f"'{cid}'" for cid in permitted_chunk_ids)
 
     context_blocks: List[str] = []
     for idx, chunk in enumerate(retrieved_chunks, 1):
@@ -59,9 +68,16 @@ def build_generation_prompt(question: str, retrieved_chunks: List[RetrievedChunk
 
     joined_context = "\n\n".join(context_blocks)
     prompt = (
+        f"PERMITTED CHUNK IDS FOR CITATIONS (STRICT WHITELIST):\n"
+        f"[{permitted_list_str}]\n\n"
         f"Available Regulatory Context:\n\n{joined_context}\n\n"
         f"User Question: {question}\n\n"
-        f"Please provide a strictly grounded, accurate regulatory answer with inline [Citation: <chunk_id>] tags, "
-        f"following all system instructions."
+        f"Instructions:\n"
+        f"1. Provide a strictly grounded, accurate regulatory answer based ONLY on the above context.\n"
+        f"2. Use inline [Citation: <chunk_id>] tags immediately after each factual assertion.\n"
+        f"3. Every citation MUST reference an exact ID from the PERMITTED CHUNK IDS whitelist: [{permitted_list_str}].\n"
+        f"4. Do NOT invent, extrapolate, or guess any other chunk IDs (including sequential numbers like #c4 or unpermitted parent IDs). "
+        f"If a statement is supported by Parent Section Context, cite the specific retrieved Chunk ID from the permitted whitelist that supplied it.\n"
+        f"5. If no permitted chunk supports a claim, omit that claim or output the standard abstention message."
     )
     return prompt
