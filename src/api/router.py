@@ -11,6 +11,8 @@ main.py call these functions and raise HTTPException on error.
 
 import logging
 import os
+import threading
+import time
 from pathlib import Path
 from typing import List, Optional
 
@@ -23,23 +25,27 @@ from src.api.models import (
     ChunkMetadata,
     CitationResponse,
     CitationValidationResponse,
+    GenerateRequest,
     HealthResponse,
     RetrieveRequest,
     RetrieveResponse,
 )
-from src.generation.generator import RegulatoryGenerator
+from src.generation.generator import (
+    RegulatoryGenerator,
+    resolve_gemini_api_key,
+    resolve_gemini_model_name,
+)
+from src.generation.models import RegulatoryAnswer
 from src.retrieval.hybrid_retriever import HybridRetriever
 
 logger = logging.getLogger(__name__)
+_retrieve_lock = threading.Lock()
 
 
 def handle_health() -> HealthResponse:
     """Business logic for GET /health."""
-    api_key = (
-        settings.gemini_api_key
-        or os.getenv("GEMINI_API_KEY", os.getenv("GOOGLE_API_KEY", ""))
-    )
-    gemini_configured = bool(api_key.strip())
+    api_key = resolve_gemini_api_key()
+    gemini_configured = bool(api_key)
 
     bm25_dir = settings.base_dir / "data" / "bm25_index"
     qdrant_dir = Path(settings.qdrant_path)
@@ -71,7 +77,7 @@ def handle_health() -> HealthResponse:
     return HealthResponse(
         status=overall,
         gemini_configured=gemini_configured,
-        gemini_model=settings.gemini_model_name or os.getenv("GEMINI_MODEL_NAME", "gemini-3.8-flash"),
+        gemini_model=resolve_gemini_model_name(),
         bm25_index_exists=bm25_ok,
         qdrant_db_exists=qdrant_ok,
         documents=chunk_files,
@@ -79,41 +85,11 @@ def handle_health() -> HealthResponse:
     )
 
 
-def handle_ask(
-    body: AskRequest,
-    retriever: HybridRetriever,
-    generator: RegulatoryGenerator,
+def _map_result_to_ask_response(
+    result: RegulatoryAnswer,
+    retrieval_time_ms: Optional[float],
 ) -> AskResponse:
-    """Business logic for POST /ask."""
-    # 1. Retrieve
-    try:
-        chunks = retriever.retrieve(
-            query=body.question,
-            top_k=body.top_k,
-            regulator=body.regulator,
-            include_withdrawn=body.include_withdrawn,
-        )
-    except Exception as exc:
-        logger.error("Retrieval failed: %s", exc, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Retrieval service error: {type(exc).__name__} — {exc}",
-        )
-
-    # 2. Generate
-    try:
-        result = generator.generate_answer(
-            question=body.question,
-            retrieved_chunks=chunks,
-        )
-    except Exception as exc:
-        logger.error("Generation failed: %s", exc, exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Generation service error: {type(exc).__name__} — {exc}",
-        )
-
-    # 3. Map to API response models
+    """Map a RegulatoryAnswer domain object to the public AskResponse schema."""
     api_citations = [
         CitationResponse(
             chunk_id=c.chunk_id,
@@ -158,7 +134,106 @@ def handle_ask(
         warnings=result.warnings,
         model_name=result.model_name,
         error=result.error,
+        retrieval_time_ms=retrieval_time_ms,
+        generation_time_ms=result.generation_time_ms,
+        retry_attempts=result.retry_attempts,
     )
+
+
+def handle_ask(
+    body: AskRequest,
+    retriever: HybridRetriever,
+    generator: RegulatoryGenerator,
+) -> AskResponse:
+    """Business logic for POST /ask."""
+    # 1. Retrieve (serialized to protect local Qdrant & lazy BGE-M3 init under parallel requests)
+    ret_start = time.monotonic()
+    try:
+        with _retrieve_lock:
+            chunks = retriever.retrieve(
+                query=body.question,
+                top_k=body.top_k,
+                regulator=body.regulator,
+                include_withdrawn=body.include_withdrawn,
+            )
+    except Exception as exc:
+        logger.error("Retrieval failed: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Retrieval service error: {type(exc).__name__} — {exc}",
+        )
+    retrieval_time_ms = round((time.monotonic() - ret_start) * 1000.0, 2)
+
+    # 2. Generate
+    gen_start = time.monotonic()
+    try:
+        result = generator.generate_answer(
+            question=body.question,
+            retrieved_chunks=chunks,
+        )
+    except Exception as exc:
+        logger.error("Generation failed: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Generation service error: {type(exc).__name__} — {exc}",
+        )
+    if result.generation_time_ms is None:
+        result.generation_time_ms = round((time.monotonic() - gen_start) * 1000.0, 2)
+
+    logger.info(
+        "/ask timing: retrieval_time_ms=%.1f generation_time_ms=%.1f retries=%d chunks=%d error=%s",
+        retrieval_time_ms,
+        result.generation_time_ms,
+        result.retry_attempts,
+        len(chunks),
+        bool(result.error),
+    )
+
+    return _map_result_to_ask_response(result, retrieval_time_ms=retrieval_time_ms)
+
+
+def handle_generate(
+    body: GenerateRequest,
+    retriever: HybridRetriever,
+    generator: RegulatoryGenerator,
+) -> AskResponse:
+    """Generate an answer from already-retrieved server-verified chunk IDs without repeating retrieval."""
+    try:
+        chunks = retriever.get_chunks_by_ids(
+            chunk_ids=body.chunk_ids,
+            include_withdrawn=body.include_withdrawn,
+        )
+    except Exception as exc:
+        logger.error("Chunk lookup failed for /generate: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Evidence lookup error: {type(exc).__name__} — {exc}",
+        )
+
+    gen_start = time.monotonic()
+    try:
+        result = generator.generate_answer(
+            question=body.question,
+            retrieved_chunks=chunks,
+        )
+    except Exception as exc:
+        logger.error("Generation failed on /generate: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Generation service error: {type(exc).__name__} — {exc}",
+        )
+    if result.generation_time_ms is None:
+        result.generation_time_ms = round((time.monotonic() - gen_start) * 1000.0, 2)
+
+    logger.info(
+        "/generate timing: retrieval_time_ms=0.0 (reused=%d) generation_time_ms=%.1f retries=%d error=%s",
+        len(chunks),
+        result.generation_time_ms,
+        result.retry_attempts,
+        bool(result.error),
+    )
+
+    return _map_result_to_ask_response(result, retrieval_time_ms=0.0)
 
 
 def handle_retrieve(
@@ -166,19 +241,23 @@ def handle_retrieve(
     retriever: HybridRetriever,
 ) -> RetrieveResponse:
     """Business logic for POST /retrieve."""
+    ret_start = time.monotonic()
     try:
-        chunks = retriever.retrieve(
-            query=body.question,
-            top_k=body.top_k,
-            regulator=body.regulator,
-            include_withdrawn=body.include_withdrawn,
-        )
+        with _retrieve_lock:
+            chunks = retriever.retrieve(
+                query=body.question,
+                top_k=body.top_k,
+                regulator=body.regulator,
+                include_withdrawn=body.include_withdrawn,
+            )
     except Exception as exc:
         logger.error("Retrieval failed: %s", exc, exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Retrieval service error: {type(exc).__name__} — {exc}",
         )
+    retrieval_time_ms = round((time.monotonic() - ret_start) * 1000.0, 2)
+    logger.info("/retrieve timing: retrieval_time_ms=%.1f chunks=%d", retrieval_time_ms, len(chunks))
 
     api_chunks = [
         ChunkMetadata(
@@ -210,4 +289,5 @@ def handle_retrieve(
         include_withdrawn=body.include_withdrawn,
         total_retrieved=len(api_chunks),
         chunks=api_chunks,
+        retrieval_time_ms=retrieval_time_ms,
     )

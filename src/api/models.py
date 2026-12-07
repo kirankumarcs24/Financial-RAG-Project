@@ -113,6 +113,39 @@ class AskResponse(BaseModel):
     warnings: List[str]
     model_name: str
     error: Optional[str]
+    retrieval_time_ms: Optional[float] = None
+    generation_time_ms: Optional[float] = None
+    retry_attempts: int = 0
+
+
+# ---------------------------------------------------------------------------
+# /generate  — Request (safe generation reuse from already-retrieved chunk IDs)
+# ---------------------------------------------------------------------------
+
+class GenerateRequest(BaseModel):
+    """Request body for POST /generate using already-retrieved server-verified chunk IDs."""
+
+    question: str = Field(
+        description="The regulatory question to answer.",
+        min_length=1,
+        max_length=2000,
+    )
+    chunk_ids: List[str] = Field(
+        description="Previously retrieved chunk IDs to reuse as grounded evidence.",
+        min_length=1,
+        max_length=25,
+    )
+    include_withdrawn: bool = Field(
+        default=False,
+        description="Whether withdrawn chunks among chunk_ids are permitted.",
+    )
+
+    @field_validator("question")
+    @classmethod
+    def question_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("question must not be blank or whitespace only.")
+        return v.strip()
 
 
 # ---------------------------------------------------------------------------
@@ -197,6 +230,7 @@ class RetrieveResponse(BaseModel):
     include_withdrawn: bool
     total_retrieved: int
     chunks: List[ChunkMetadata]
+    retrieval_time_ms: Optional[float] = None
 
 
 # ---------------------------------------------------------------------------

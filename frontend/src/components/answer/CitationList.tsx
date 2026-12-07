@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ShieldCheck, FileWarning, ArrowUpRight } from 'lucide-react';
+import { deduplicateCitations } from './citationUtils';
 import type { CitationResponse } from '../../types/api';
 
 interface CitationListProps {
@@ -9,13 +10,15 @@ interface CitationListProps {
 }
 
 export function CitationList({ citations, onCitationClick, activeChunkId }: CitationListProps) {
-  if (citations.length === 0) return null;
+  const uniqueCitations = useMemo(() => deduplicateCitations(citations), [citations]);
+
+  if (uniqueCitations.length === 0) return null;
 
   return (
     <div className="mt-5 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
         <h4 className="text-xs font-mono font-semibold text-sage-support uppercase tracking-wider">
-          Citations &amp; Document References ({citations.length})
+          Citations &amp; Document References ({uniqueCitations.length})
         </h4>
         <span className="text-[11px] text-sage-dim">
           Select a reference to highlight its source passage
@@ -23,7 +26,7 @@ export function CitationList({ citations, onCitationClick, activeChunkId }: Cita
       </div>
 
       <ol className="space-y-2.5">
-        {citations.map((cit, idx) => {
+        {uniqueCitations.map((cit, idx) => {
           const isActive = activeChunkId?.trim().toLowerCase() === cit.chunk_id.trim().toLowerCase();
           const isWithdrawn = cit.status === 'withdrawn';
 

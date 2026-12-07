@@ -9,6 +9,7 @@ import json
 import logging
 import sys
 
+from config import settings
 from src.generation.generator import RegulatoryGenerator
 from src.retrieval.hybrid_retriever import HybridRetriever
 
@@ -54,8 +55,8 @@ def main() -> int:
     parser.add_argument(
         "--model",
         type=str,
-        default="gemini-3.8-flash",
-        help="Gemini model name (default: gemini-3.8-flash)",
+        default=settings.gemini_model_name,
+        help=f"Gemini model name (default: {settings.gemini_model_name})",
     )
     parser.add_argument(
         "--json",

@@ -24,11 +24,12 @@ from src.api.dependencies import get_generator, get_retriever
 from src.api.models import (
     AskRequest,
     AskResponse,
+    GenerateRequest,
     HealthResponse,
     RetrieveRequest,
     RetrieveResponse,
 )
-from src.api.router import handle_ask, handle_health, handle_retrieve
+from src.api.router import handle_ask, handle_generate, handle_health, handle_retrieve
 from src.generation.generator import RegulatoryGenerator
 from src.retrieval.hybrid_retriever import HybridRetriever
 
@@ -78,12 +79,12 @@ def create_app() -> FastAPI:
         )
 
     @app.get("/health", response_model=HealthResponse, tags=["Health"])
-    async def health() -> HealthResponse:
+    def health() -> HealthResponse:
         """Service readiness and configuration status. Never exposes secrets."""
         return handle_health()
 
     @app.post("/ask", response_model=AskResponse, tags=["Question Answering"])
-    async def ask(
+    def ask(
         body: AskRequest,
         retriever: HybridRetriever = Depends(get_retriever),
         generator: RegulatoryGenerator = Depends(get_generator),
@@ -92,12 +93,21 @@ def create_app() -> FastAPI:
         return handle_ask(body, retriever, generator)
 
     @app.post("/retrieve", response_model=RetrieveResponse, tags=["Retrieval"])
-    async def retrieve(
+    def retrieve(
         body: RetrieveRequest,
         retriever: HybridRetriever = Depends(get_retriever),
     ) -> RetrieveResponse:
         """Retrieve regulatory evidence chunks without LLM generation."""
         return handle_retrieve(body, retriever)
+
+    @app.post("/generate", response_model=AskResponse, tags=["Question Answering"])
+    def generate(
+        body: GenerateRequest,
+        retriever: HybridRetriever = Depends(get_retriever),
+        generator: RegulatoryGenerator = Depends(get_generator),
+    ) -> AskResponse:
+        """Synthesize a grounded answer from already-retrieved chunk IDs without repeating retrieval."""
+        return handle_generate(body, retriever, generator)
 
     return app
 

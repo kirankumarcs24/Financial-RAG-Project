@@ -5,16 +5,15 @@ import { SampleQuestions } from '../home/SampleQuestions';
 import { AnswerPanel } from '../answer/AnswerPanel';
 import { EvidencePanel } from '../evidence/EvidencePanel';
 import { Spinner } from '../ui/Spinner';
-import { askQuestion, retrieveChunks } from '../../api/client';
+import { generateFromChunks, retrieveChunks } from '../../api/client';
+import {
+  retryGenerationOnly,
+  runTwoPhaseQuery,
+  type QueryState,
+} from './queryWorkflow';
 import { useScrollReveal } from '../../hooks/useScrollReveal';
-import type { AskResponse, ChunkMetadata, RegulatorFilter } from '../../types/api';
-import { AlertCircle } from 'lucide-react';
-
-type QueryState =
-  | { stage: 'idle' }
-  | { stage: 'loading' }
-  | { stage: 'done'; answer: AskResponse; chunks: ChunkMetadata[] }
-  | { stage: 'error'; message: string };
+import type { RegulatorFilter } from '../../types/api';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 
 export interface PendingLibraryQuery {
   question: string;
@@ -43,6 +42,24 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
   const [state, setState] = useState<QueryState>({ stage: 'idle' });
   const [activeChunkId, setActiveChunkId] = useState<string | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const inFlightControllerRef = useRef<AbortController | null>(null);
+
+  const isBusy = state.stage === 'retrieving' || state.stage === 'generating';
+
+  const startFreshController = () => {
+    if (inFlightControllerRef.current) {
+      inFlightControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    inFlightControllerRef.current = controller;
+    return controller;
+  };
+
+  useEffect(() => {
+    return () => {
+      inFlightControllerRef.current?.abort();
+    };
+  }, []);
 
   const executeQuery = useCallback(
     async (
@@ -53,7 +70,7 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
       const trimmed = q.trim();
       if (!trimmed) return;
 
-      setState({ stage: 'loading' });
+      const controller = startFreshController();
       setActiveChunkId(null);
 
       const newParams = new URLSearchParams();
@@ -62,65 +79,96 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
       if (withdrawn) newParams.set('withdrawn', 'true');
       setSearchParams(newParams, { replace: true });
 
-      const regulatorParam = reg === 'ALL' ? undefined : reg;
-
       try {
-        const [askOutcome, retrieveOutcome] = await Promise.allSettled([
-          askQuestion({
+        await runTwoPhaseQuery(
+          {
             question: trimmed,
-            regulator: regulatorParam,
-            include_withdrawn: withdrawn,
-            top_k: DEFAULT_TOP_K,
-          }),
-          retrieveChunks({
-            question: trimmed,
-            regulator: regulatorParam,
-            include_withdrawn: withdrawn,
-            top_k: DEFAULT_TOP_K,
-          }),
-        ]);
+            regulator: reg,
+            includeWithdrawn: withdrawn,
+            topK: DEFAULT_TOP_K,
+          },
+          {
+            retrieveFn: (req) => retrieveChunks(req, controller.signal),
+            generateFn: (req) => generateFromChunks(req, controller.signal),
+          },
+          (next) => {
+            if (!controller.signal.aborted) {
+              setState(next);
+            }
+          },
+        );
 
-        if (retrieveOutcome.status === 'fulfilled') {
-          const chunks = retrieveOutcome.value.chunks;
-          let answer: AskResponse;
-
-          if (askOutcome.status === 'fulfilled') {
-            answer = askOutcome.value;
-          } else {
-            answer = {
-              question: trimmed,
-              answer: '',
-              citations: [],
-              abstained: false,
-              abstention_reason: null,
-              is_fully_verified: false,
-              citation_validation: null,
-              retrieved_chunk_ids: chunks.map((c) => c.chunk_id),
-              warnings: [
-                'A synthesized answer could not be generated right now, but relevant supporting passages from official regulations were retrieved.',
-              ],
-              model_name: '',
-              error: (askOutcome.reason as Error).message || 'Generation unavailable',
-            };
-          }
-
-          setState({ stage: 'done', answer, chunks });
-        } else {
-          const errMsg =
-            (retrieveOutcome.reason as Error).message ||
-            (askOutcome.status === 'rejected' ? (askOutcome.reason as Error).message : 'Unable to reach service');
-          setState({ stage: 'error', message: errMsg });
+        if (!controller.signal.aborted) {
+          setTimeout(() => {
+            resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }, 100);
         }
-
-        setTimeout(() => {
-          resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }, 100);
       } catch (err) {
-        setState({ stage: 'error', message: (err as Error).message });
+        if ((err as Error)?.name === 'AbortError' && (err as Error)?.message === 'Request superseded') {
+          return;
+        }
+        if (!controller.signal.aborted) {
+          setState({
+            stage: 'error',
+            message: (err as Error)?.message || 'Unexpected query error',
+          });
+        }
+      } finally {
+        if (inFlightControllerRef.current === controller) {
+          inFlightControllerRef.current = null;
+        }
       }
     },
     [question, regulator, includeWithdrawn, setSearchParams],
   );
+
+  const handleRetryGeneration = useCallback(async () => {
+    if (state.stage !== 'done' || isBusy) return;
+    if (state.chunks.length === 0) {
+      await executeQuery();
+      return;
+    }
+
+    const controller = startFreshController();
+    try {
+      await retryGenerationOnly(
+        {
+          question: state.answer.question || question.trim(),
+          chunks: state.chunks,
+          includeWithdrawn,
+          retrievalTimeMs: state.retrievalTimeMs,
+        },
+        (req) => generateFromChunks(req, controller.signal),
+        (next) => {
+          if (!controller.signal.aborted) {
+            setState(next);
+          }
+        },
+      );
+    } catch (err) {
+      if ((err as Error)?.name === 'AbortError' && (err as Error)?.message === 'Request superseded') {
+        return;
+      }
+      if (!controller.signal.aborted) {
+        setState({
+          stage: 'done',
+          chunks: state.chunks,
+          retrievalTimeMs: state.retrievalTimeMs,
+          answer: {
+            ...state.answer,
+            answer: '',
+            abstained: false,
+            is_fully_verified: false,
+            error: (err as Error)?.message || 'Generation unavailable',
+          },
+        });
+      }
+    } finally {
+      if (inFlightControllerRef.current === controller) {
+        inFlightControllerRef.current = null;
+      }
+    }
+  }, [state, isBusy, question, includeWithdrawn, executeQuery]);
 
   const hasAutoSubmitted = useRef(false);
   useEffect(() => {
@@ -141,6 +189,7 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
   }, [pendingQuery?.nonce]);
 
   const handleSampleSelect = (sampleQ: string, sampleReg: RegulatorFilter) => {
+    if (isBusy) return;
     setQuestion(sampleQ);
     setRegulator(sampleReg);
     void executeQuery(sampleQ, sampleReg, includeWithdrawn);
@@ -178,26 +227,75 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
           includeWithdrawn={includeWithdrawn}
           onIncludeWithdrawnChange={setIncludeWithdrawn}
           onSubmit={() => void executeQuery()}
-          loading={state.stage === 'loading'}
+          loading={isBusy}
+          loadingLabel={state.stage === 'generating' ? 'Generating answer…' : 'Searching…'}
         />
 
         {/* Sample Queries */}
         {state.stage === 'idle' && (
-          <SampleQuestions onSelect={handleSampleSelect} disabled={false} />
+          <SampleQuestions onSelect={handleSampleSelect} disabled={isBusy} />
         )}
 
-        {/* Results Container */}
-        <div ref={resultsRef} className="mt-8">
-          {state.stage === 'loading' && (
-            <div className="surface-panel p-10 sm:p-12 text-center">
-              <Spinner size="lg" className="mx-auto mb-4" />
-              <p className="font-serif text-xl text-sage-ink mb-1.5">
-                Searching Regulatory Documents…
-              </p>
-              <p className="text-xs sm:text-sm text-sage-dim max-w-md mx-auto leading-relaxed">
-                Locating relevant regulatory passages and verifying source references.
-              </p>
+        {/* Results & Separated Two-Stage Progress */}
+        <div ref={resultsRef} className="mt-8 space-y-6">
+          {(state.stage === 'retrieving' || state.stage === 'generating') && (
+            <div className="surface-panel p-6 sm:p-7 space-y-4">
+              {/* Stage 1: Retrieval Progress */}
+              <div className="flex items-start gap-3">
+                {state.stage === 'retrieving' ? (
+                  <Spinner size="sm" className="mt-0.5" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 text-olive-light shrink-0 mt-0.5" strokeWidth={2} />
+                )}
+                <div className="text-xs sm:text-sm">
+                  <span className="font-medium text-sage-ink block">
+                    {state.stage === 'retrieving'
+                      ? 'Step 1 of 2 — Searching regulatory documents…'
+                      : `Step 1 of 2 — Retrieved ${state.chunks.length} supporting passages${
+                          state.retrievalTimeMs != null
+                            ? ` (${(state.retrievalTimeMs / 1000).toFixed(2)}s)`
+                            : ''
+                        }`}
+                  </span>
+                  {state.stage === 'retrieving' && (
+                    <span className="text-[11px] text-sage-dim mt-1 block">
+                      First query after startup loads local semantic models and may take up to a minute.
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Stage 2: Answer Generation Progress */}
+              <div className="flex items-center gap-3">
+                {state.stage === 'generating' ? (
+                  <Spinner size="sm" />
+                ) : (
+                  <span className="h-4 w-4 rounded-full border border-charcoal-line inline-block shrink-0" />
+                )}
+                <div className="text-xs sm:text-sm">
+                  <span
+                    className={
+                      state.stage === 'generating'
+                        ? 'font-medium text-sage-ink'
+                        : 'text-sage-dim'
+                    }
+                  >
+                    {state.stage === 'generating'
+                      ? 'Step 2 of 2 — Generating answer from retrieved passages…'
+                      : 'Step 2 of 2 — Generate consolidated answer'}
+                  </span>
+                </div>
+              </div>
             </div>
+          )}
+
+          {/* Immediately display retrieved sources while generation is still running */}
+          {state.stage === 'generating' && (
+            <EvidencePanel
+              chunks={state.chunks}
+              activeChunkId={activeChunkId}
+              onChunkFocused={setActiveChunkId}
+            />
           )}
 
           {state.stage === 'error' && (
@@ -224,24 +322,23 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
 
           {state.stage === 'done' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_0.95fr] gap-6 items-start">
-                <AnswerPanel
-                  response={state.answer}
-                  onCitationClick={handleCitationClick}
-                  activeChunkId={activeChunkId}
-                  onRetry={() => void executeQuery()}
-                />
+              {/* Primary Content: One Consolidated Regulatory Answer */}
+              <AnswerPanel
+                response={state.answer}
+                onCitationClick={handleCitationClick}
+                activeChunkId={activeChunkId}
+                onRetry={() => void handleRetryGeneration()}
+                retrying={isBusy}
+              />
 
-                <div className="lg:sticky lg:top-24">
-                  <EvidencePanel
-                    chunks={state.chunks}
-                    activeChunkId={activeChunkId}
-                    onChunkFocused={setActiveChunkId}
-                  />
-                </div>
-              </div>
+              {/* Secondary Evidence: Expandable Supporting Sources */}
+              <EvidencePanel
+                chunks={state.chunks}
+                activeChunkId={activeChunkId}
+                onChunkFocused={setActiveChunkId}
+              />
 
-              <SampleQuestions onSelect={handleSampleSelect} disabled={false} />
+              <SampleQuestions onSelect={handleSampleSelect} disabled={isBusy} />
             </div>
           )}
         </div>

@@ -246,51 +246,17 @@ class HybridRetriever:
         )
 
         # 5. Build RetrievedChunk objects and attach parent context
-        results: List[RetrievedChunk] = []
-        for cand in sorted_candidates:
-            raw = cand["raw"]
-            cid = raw.get("chunk_id", "")
-            pid = raw.get("parent_chunk_id")
-            meta = raw.get("metadata") or {}
-
-            # Parent context expansion
-            parent_ctx: Optional[str] = None
-            if pid and pid in self.parent_chunks:
-                parent_chunk = self.parent_chunks[pid]
-                parent_ctx = parent_chunk.get("text") or parent_chunk.get("full_content")
-
-            status = meta.get("status") or raw.get("status", "active")
-            reg = meta.get("regulator") or raw.get("regulator", "")
-            title = meta.get("title") or raw.get("title", "")
-            ref_no = meta.get("reference_number") or raw.get("reference_number")
-
-            retrieved = RetrievedChunk(
-                chunk_id=cid,
-                parent_chunk_id=pid,
-                doc_id=raw.get("doc_id", ""),
-                node_id=raw.get("node_id", ""),
-                regulator=reg,
-                title=title,
-                reference_number=ref_no,
-                status=status,
-                section_path=raw.get("section_path", ""),
-                clause=raw.get("clause"),
-                level=raw.get("level", ""),
-                page_start=raw.get("page_start", 0),
-                page_end=raw.get("page_end", 0),
-                text=raw.get("text", ""),
-                context_header=raw.get("context_header", ""),
-                full_content=raw.get("full_content", ""),
-                parent_context=parent_ctx,
+        results: List[RetrievedChunk] = [
+            self._build_retrieved_chunk(
+                raw=cand["raw"],
                 bm25_score=cand["bm25_score"],
                 dense_score=cand["dense_score"],
                 bm25_rank=cand["bm25_rank"],
                 dense_rank=cand["dense_rank"],
                 rrf_score=cand["rrf_score"],
-                final_score=cand["rrf_score"],
-                metadata=meta,
             )
-            results.append(retrieved)
+            for cand in sorted_candidates
+        ]
 
         # 6. Optional Reranking
         if rerank:
@@ -300,3 +266,85 @@ class HybridRetriever:
             results = results[:k_retrieve]
 
         return results
+
+    def _build_retrieved_chunk(
+        self,
+        raw: Dict[str, Any],
+        bm25_score: Optional[float] = None,
+        dense_score: Optional[float] = None,
+        bm25_rank: Optional[int] = None,
+        dense_rank: Optional[int] = None,
+        rrf_score: float = 0.0,
+    ) -> RetrievedChunk:
+        """Construct a RetrievedChunk from raw indexed metadata with parent context expansion."""
+        cid = raw.get("chunk_id", "")
+        pid = raw.get("parent_chunk_id")
+        meta = raw.get("metadata") or {}
+
+        parent_ctx: Optional[str] = None
+        if pid and pid in self.parent_chunks:
+            parent_chunk = self.parent_chunks[pid]
+            parent_ctx = parent_chunk.get("text") or parent_chunk.get("full_content")
+
+        status = meta.get("status") or raw.get("status", "active")
+        reg = meta.get("regulator") or raw.get("regulator", "")
+        title = meta.get("title") or raw.get("title", "")
+        ref_no = meta.get("reference_number") or raw.get("reference_number")
+
+        return RetrievedChunk(
+            chunk_id=cid,
+            parent_chunk_id=pid,
+            doc_id=raw.get("doc_id", ""),
+            node_id=raw.get("node_id", ""),
+            regulator=reg,
+            title=title,
+            reference_number=ref_no,
+            status=status,
+            section_path=raw.get("section_path", ""),
+            clause=raw.get("clause"),
+            level=raw.get("level", ""),
+            page_start=raw.get("page_start", 0),
+            page_end=raw.get("page_end", 0),
+            text=raw.get("text", ""),
+            context_header=raw.get("context_header", ""),
+            full_content=raw.get("full_content", ""),
+            parent_context=parent_ctx,
+            bm25_score=bm25_score,
+            dense_score=dense_score,
+            bm25_rank=bm25_rank,
+            dense_rank=dense_rank,
+            rrf_score=rrf_score,
+            final_score=rrf_score,
+            metadata=meta,
+        )
+
+    def get_chunks_by_ids(
+        self,
+        chunk_ids: List[str],
+        include_withdrawn: bool = False,
+    ) -> List[RetrievedChunk]:
+        """Resolve verified chunks directly from the indexed corpus without re-running retrieval."""
+        if not chunk_ids:
+            return []
+
+        raw_chunks = getattr(self.bm25_indexer, "chunks", []) or []
+        by_id: Dict[str, Dict[str, Any]] = {
+            c.get("chunk_id", ""): c for c in raw_chunks if c.get("chunk_id")
+        }
+
+        resolved: List[RetrievedChunk] = []
+        seen = set()
+        for cid in chunk_ids:
+            if not cid or cid in seen:
+                continue
+            seen.add(cid)
+            raw = by_id.get(cid)
+            if raw is None:
+                continue
+            meta = raw.get("metadata") or {}
+            status = (meta.get("status") or raw.get("status", "active")).lower()
+            if status == "withdrawn" and not include_withdrawn:
+                continue
+            resolved.append(self._build_retrieved_chunk(raw=raw))
+
+        return resolved

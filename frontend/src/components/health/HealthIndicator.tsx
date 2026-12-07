@@ -3,7 +3,7 @@ import { useHealth } from '../../hooks/useHealth';
 
 /** Subtle non-technical service readiness indicator. */
 export function HealthIndicator() {
-  const { health, loading, error } = useHealth(60_000);
+  const { health, loading, error, refresh } = useHealth();
 
   if (loading) {
     return (
@@ -16,13 +16,15 @@ export function HealthIndicator() {
 
   if (error || !health) {
     return (
-      <span
-        className="inline-flex items-center gap-1.5 text-[11px] font-mono text-warning-text/90 select-none"
-        title="The regulatory query service is currently unreachable."
+      <button
+        type="button"
+        onClick={refresh}
+        className="inline-flex items-center gap-1.5 text-[11px] font-mono text-warning-text/90 hover:text-warning-text select-none cursor-pointer"
+        title="The regulatory query service is currently unreachable. Click to re-check."
       >
         <span className="h-1.5 w-1.5 rounded-full bg-warning-text/80" />
         Offline
-      </span>
+      </button>
     );
   }
 

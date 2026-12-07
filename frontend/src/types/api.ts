@@ -54,6 +54,15 @@ export interface AskResponse {
   warnings: string[];
   model_name: string;
   error: string | null;
+  retrieval_time_ms?: number | null;
+  generation_time_ms?: number | null;
+  retry_attempts?: number;
+}
+
+export interface GenerateRequest {
+  question: string;
+  chunk_ids: string[];
+  include_withdrawn?: boolean;
 }
 
 // ─── /retrieve ───────────────────────────────────────────────────────────────
@@ -93,6 +102,7 @@ export interface RetrieveResponse {
   include_withdrawn: boolean;
   total_retrieved: number;
   chunks: ChunkMetadata[];
+  retrieval_time_ms?: number | null;
 }
 
 // ─── /health ─────────────────────────────────────────────────────────────────

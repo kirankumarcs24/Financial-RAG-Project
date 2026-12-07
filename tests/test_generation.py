@@ -4,7 +4,7 @@ Tests multi-attribute validation, withdrawn-document safeguards, abstention logi
 and Gemini API error handling using offline mock fixtures.
 """
 
-from typing import Any, List
+from typing import Any, Dict, List
 import pytest
 
 from config import settings
@@ -522,6 +522,7 @@ def test_transient_error_retry_success(sample_active_chunk: RetrievedChunk) -> N
         client=mock_client,
         max_retries=2,
         base_backoff_seconds=1.0,
+        jitter_ratio=0.0,
         sleep_fn=mock_sleep,
     )
 
@@ -556,6 +557,7 @@ def test_transient_error_exhausts_retries(sample_active_chunk: RetrievedChunk) -
         client=mock_client,
         max_retries=2,
         base_backoff_seconds=1.0,
+        jitter_ratio=0.0,
         sleep_fn=mock_sleep,
     )
 
@@ -592,6 +594,7 @@ def test_non_retryable_auth_error_aborts_immediately(sample_active_chunk: Retrie
         client=mock_client,
         max_retries=2,
         base_backoff_seconds=1.0,
+        jitter_ratio=0.0,
         sleep_fn=lambda s: recorded_delays.append(s),
     )
 
@@ -621,6 +624,7 @@ def test_non_retryable_invalid_argument_aborts_immediately(sample_active_chunk: 
         client=mock_client,
         max_retries=2,
         base_backoff_seconds=1.0,
+        jitter_ratio=0.0,
         sleep_fn=lambda s: recorded_delays.append(s),
     )
 
@@ -657,4 +661,413 @@ def test_api_key_redacted_in_generator_error(sample_active_chunk: RetrievedChunk
     assert answer.error is not None
     assert fake_key not in answer.error
     assert "[REDACTED" in answer.error
+
+
+def test_consolidated_single_answer_from_multiple_passages() -> None:
+    """Multiple retrieved chunks must yield one consolidated answer with unified citations."""
+    from src.generation.prompts import REGULATORY_SYSTEM_INSTRUCTION, build_generation_prompt
+
+    chunks = [
+        RetrievedChunk(
+            chunk_id=f"rbi_kyc_commercial_banks_2025#c{i}",
+            parent_chunk_id="rbi_kyc_commercial_banks_2025#p10",
+            doc_id="rbi_kyc_commercial_banks_2025",
+            node_id=f"node_{i}",
+            regulator="RBI",
+            title="Reserve Bank of India (Commercial Banks – Know Your Customer) Directions, 2025",
+            reference_number="RBI/DOR/2025-26/169",
+            status="active",
+            section_path=f"Chapter III > Section {i}",
+            clause=str(i),
+            level="clause",
+            page_start=10 + i,
+            page_end=10 + i,
+            text=f"Requirement {i}: Regulated entities must verify customer identity and records.",
+            context_header=f"[Document: RBI KYC 2025 | Clause {i}]",
+            full_content=f"Requirement {i}: Regulated entities must verify customer identity and records.",
+        )
+        for i in range(1, 4)
+    ]
+
+    prompt = build_generation_prompt("What are the KYC requirements?", chunks)
+    assert "Synthesize ONE single consolidated, coherent answer" in prompt
+    assert "Do NOT write separate answers for each passage" in prompt
+    assert "ONE CONSOLIDATED ANSWER" in REGULATORY_SYSTEM_INSTRUCTION
+
+    consolidated_text = (
+        "Banks must verify customer identity and maintain up-to-date KYC records across onboarding and monitoring.\n\n"
+        "### Core Requirements\n"
+        "1. Verify customer identity before opening an account [Citation: rbi_kyc_commercial_banks_2025#c1].\n"
+        "2. Conduct ongoing due diligence and transaction monitoring [Citation: rbi_kyc_commercial_banks_2025#c2].\n"
+        "3. Preserve verified records for statutory retention periods [Citation: rbi_kyc_commercial_banks_2025#c3]."
+    )
+    mock_client = MockGeminiClient(response_text=consolidated_text)
+    generator = RegulatoryGenerator(client=mock_client)
+
+    answer = generator.generate_answer("What are the KYC requirements?", chunks)
+
+    assert answer.error is None
+    assert answer.abstained is False
+    assert answer.is_fully_verified is True
+    assert answer.answer.startswith("Banks must verify customer identity")
+    assert len(answer.citations) == 3
+    assert {c.chunk_id for c in answer.citations} == {
+        "rbi_kyc_commercial_banks_2025#c1",
+        "rbi_kyc_commercial_banks_2025#c2",
+        "rbi_kyc_commercial_banks_2025#c3",
+    }
+    assert answer.retrieved_chunk_ids == [
+        "rbi_kyc_commercial_banks_2025#c1",
+        "rbi_kyc_commercial_banks_2025#c2",
+        "rbi_kyc_commercial_banks_2025#c3",
+    ]
+
+
+def test_429_rate_limit_retries_and_recovers(sample_active_chunk: RetrievedChunk) -> None:
+    """HTTP 429 rate-limit error must retry with backoff and succeed if subsequent attempt passes."""
+    valid_text = "Banks must perform CDD [Citation: rbi_kyc_commercial_banks_2025_c_0042]."
+    mock_client = MockMultiCallGeminiClient([
+        DummyAPIError(429, "RESOURCE_EXHAUSTED: Rate limit exceeded"),
+        DummyAPIError(429, "RESOURCE_EXHAUSTED: Rate limit exceeded"),
+        valid_text,
+    ])
+    recorded_delays: List[float] = []
+    generator = RegulatoryGenerator(
+        client=mock_client,
+        max_retries=2,
+        base_backoff_seconds=1.0,
+        jitter_ratio=0.0,
+        sleep_fn=lambda s: recorded_delays.append(s),
+    )
+
+    answer = generator.generate_answer("When is CDD required?", [sample_active_chunk])
+
+    assert mock_client.call_count == 3
+    assert recorded_delays == [1.0, 2.0]
+    assert answer.error is None
+    assert answer.is_fully_verified is True
+
+
+def test_timeout_error_retries_and_preserves_evidence(sample_active_chunk: RetrievedChunk) -> None:
+    """Network TimeoutError must retry twice then return error while preserving retrieved evidence."""
+    timeout_err = TimeoutError("The read operation timed out")
+    mock_client = MockMultiCallGeminiClient([timeout_err, timeout_err, timeout_err])
+    recorded_delays: List[float] = []
+    generator = RegulatoryGenerator(
+        client=mock_client,
+        max_retries=2,
+        base_backoff_seconds=0.5,
+        jitter_ratio=0.0,
+        sleep_fn=lambda s: recorded_delays.append(s),
+    )
+
+    answer = generator.generate_answer("When is CDD required?", [sample_active_chunk])
+
+    assert mock_client.call_count == 3
+    assert recorded_delays == [0.5, 1.0]
+    assert answer.error is not None
+    assert "temporarily unavailable after 2 retries" in answer.error
+    assert answer.answer == ""
+    assert answer.abstained is False
+    assert answer.retrieved_chunk_ids == ["rbi_kyc_commercial_banks_2025_c_0042"]
+
+
+def test_not_found_model_config_error_aborts_without_retry(sample_active_chunk: RetrievedChunk) -> None:
+    """HTTP 404 NOT_FOUND (retired/invalid model config) must fail fast with 0 retries."""
+    not_found_err = DummyAPIError(404, "NOT_FOUND: models/unknown-model is not found")
+    mock_client = MockMultiCallGeminiClient([not_found_err, not_found_err])
+    recorded_delays: List[float] = []
+    generator = RegulatoryGenerator(
+        client=mock_client,
+        max_retries=2,
+        base_backoff_seconds=1.0,
+        jitter_ratio=0.0,
+        sleep_fn=lambda s: recorded_delays.append(s),
+    )
+
+    answer = generator.generate_answer("When is CDD required?", [sample_active_chunk])
+
+    assert mock_client.call_count == 1
+    assert recorded_delays == []
+    assert answer.error is not None
+    assert "404" in answer.error
+    assert answer.retrieved_chunk_ids == ["rbi_kyc_commercial_banks_2025_c_0042"]
+
+
+def test_client_receives_http_timeout_options(monkeypatch: pytest.MonkeyPatch) -> None:
+    """RegulatoryGenerator must pass configured timeout (in ms) via HttpOptions to genai.Client."""
+    captured: Dict[str, Any] = {}
+
+    class DummyClient:
+        def __init__(self, **kwargs: Any) -> None:
+            captured.update(kwargs)
+
+    monkeypatch.setattr("src.generation.generator.genai.Client", DummyClient)
+    gen = RegulatoryGenerator(api_key="test-key-value", timeout_seconds=45.0)
+    assert gen.has_key is True
+    assert captured["api_key"] == "test-key-value"
+    assert captured["http_options"].timeout == 45000
+
+
+def test_fallback_model_used_when_primary_exhausts_503(sample_active_chunk: RetrievedChunk) -> None:
+    """When primary model exhausts transient 503 retries, configured fallback model succeeds."""
+    valid_text = "Banks must perform CDD [Citation: rbi_kyc_commercial_banks_2025_c_0042]."
+    err_503 = DummyAPIError(503, "This model is currently experiencing high demand")
+    mock_client = MockMultiCallGeminiClient([err_503, err_503, valid_text])
+
+    generator = RegulatoryGenerator(
+        model_name="gemini-3.5-flash",
+        client=mock_client,
+        max_retries=1,
+        base_backoff_seconds=0.0,
+        fallback_models=["gemini-3.6-flash"],
+        sleep_fn=lambda _: None,
+    )
+
+    answer = generator.generate_answer("When is CDD required?", [sample_active_chunk])
+
+    assert mock_client.call_count == 3  # 2 primary attempts + 1 fallback attempt
+    assert answer.error is None
+    assert answer.is_fully_verified is True
+    assert answer.model_name == "gemini-3.6-flash"
+
+
+def test_exponential_backoff_with_jitter_and_max_retry_cap(sample_active_chunk: RetrievedChunk) -> None:
+    """Jitter adds bounded extra delay and max_retries is strictly capped at 2."""
+    err_503 = DummyAPIError(503, "UNAVAILABLE")
+    mock_client = MockMultiCallGeminiClient([err_503, err_503, err_503, err_503, err_503])
+    recorded_delays: List[float] = []
+
+    generator = RegulatoryGenerator(
+        client=mock_client,
+        max_retries=5,  # must be capped at 2 retries after initial attempt
+        base_backoff_seconds=1.0,
+        jitter_ratio=0.2,
+        jitter_fn=lambda base: base * 0.1,
+        sleep_fn=lambda s: recorded_delays.append(s),
+    )
+
+    answer = generator.generate_answer("When is CDD required?", [sample_active_chunk])
+
+    assert generator.max_retries == 2
+    assert mock_client.call_count == 3
+    assert recorded_delays == [pytest.approx(1.1), pytest.approx(2.2)]
+    assert answer.retry_attempts == 2
+    assert answer.generation_time_ms is not None and answer.generation_time_ms >= 0.0
+
+
+def test_respects_api_suggested_retry_delay_bounded(sample_active_chunk: RetrievedChunk) -> None:
+    """429 API retry hints (e.g. 'Please retry in 3.5s') are honored up to max_retry_delay_seconds."""
+    valid_text = "Banks must perform CDD [Citation: rbi_kyc_commercial_banks_2025_c_0042]."
+    err_429 = DummyAPIError(429, "RESOURCE_EXHAUSTED: Quota exceeded. Please retry in 3.5s.")
+    mock_client = MockMultiCallGeminiClient([err_429, valid_text])
+    recorded_delays: List[float] = []
+
+    generator = RegulatoryGenerator(
+        client=mock_client,
+        max_retries=2,
+        base_backoff_seconds=1.0,
+        jitter_ratio=0.0,
+        max_retry_delay_seconds=10.0,
+        sleep_fn=lambda s: recorded_delays.append(s),
+    )
+
+    answer = generator.generate_answer("When is CDD required?", [sample_active_chunk])
+
+    assert mock_client.call_count == 2
+    assert recorded_delays == [pytest.approx(3.5)]
+    assert answer.error is None
+    assert answer.retry_attempts == 1
+
+
+def test_single_flight_prevents_concurrent_duplicate_retry_loops(
+    sample_active_chunk: RetrievedChunk,
+) -> None:
+    """Concurrent identical generation calls share one execution instead of spawning duplicate retry loops."""
+    import concurrent.futures
+    import threading
+
+    started = threading.Event()
+    release = threading.Event()
+
+    class SlowMockClient:
+        def __init__(self) -> None:
+            self.call_count = 0
+            self.models = self
+
+        def generate_content(self, model: str, contents: str, config: Any = None) -> Any:
+            self.call_count += 1
+            started.set()
+            release.wait(timeout=3.0)
+
+            class Resp:
+                text = "Banks must perform CDD [Citation: rbi_kyc_commercial_banks_2025_c_0042]."
+
+            return Resp()
+
+    slow_client = SlowMockClient()
+    generator = RegulatoryGenerator(client=slow_client)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(generator.generate_answer, "When is CDD required?", [sample_active_chunk])
+        assert started.wait(timeout=2.0)
+        f2 = pool.submit(generator.generate_answer, "When is CDD required?", [sample_active_chunk])
+        # Give thread 2 a moment to attach to the in-flight entry
+        import time as _t
+        _t.sleep(0.05)
+        release.set()
+        res1 = f1.result(timeout=5.0)
+        res2 = f2.result(timeout=5.0)
+
+    assert slow_client.call_count == 1
+    assert res1.answer == res2.answer
+    assert res1.is_fully_verified is True
+    assert res2.is_fully_verified is True
+
+
+def test_total_timeout_budget_stops_unbounded_retries(
+    sample_active_chunk: RetrievedChunk,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When elapsed time approaches total_timeout_seconds, retries stop cleanly instead of hanging."""
+    fake_clock = [0.0]
+
+    def mock_monotonic() -> float:
+        return fake_clock[0]
+
+    class SlowTimeoutClient:
+        def __init__(self) -> None:
+            self.call_count = 0
+            self.models = self
+
+        def generate_content(self, model: str, contents: str, config: Any = None) -> Any:
+            self.call_count += 1
+            fake_clock[0] += 18.0  # simulate an 18s timeout per attempt
+            raise TimeoutError("504 DEADLINE_EXCEEDED")
+
+    monkeypatch.setattr("src.generation.generator.time.monotonic", mock_monotonic)
+    slow_client = SlowTimeoutClient()
+    generator = RegulatoryGenerator(
+        client=slow_client,
+        max_retries=2,
+        base_backoff_seconds=1.0,
+        jitter_ratio=0.0,
+        timeout_seconds=18.0,
+        total_timeout_seconds=38.0,
+        sleep_fn=lambda d: fake_clock.__setitem__(0, fake_clock[0] + d),
+    )
+
+    answer = generator.generate_answer("When is CDD required?", [sample_active_chunk])
+
+    # Attempt 1 (18s) -> sleep 1s (19s) -> Attempt 2 (37s) -> remaining=1s (<3s), so stops cleanly!
+    assert slow_client.call_count == 2
+    assert answer.error is not None
+    assert answer.retrieved_chunk_ids == ["rbi_kyc_commercial_banks_2025_c_0042"]
+
+
+def test_long_daily_quota_retry_delay_skips_useless_sleep(sample_active_chunk: RetrievedChunk) -> None:
+    """When API reports a multi-hour daily quota retryDelay (>60s), skip sleeping and fail fast."""
+    daily_quota_err = DummyAPIError(
+        429,
+        "RESOURCE_EXHAUSTED: Generate content requests per day limit exceeded. Please retry in 3600s.",
+    )
+    mock_client = MockMultiCallGeminiClient([daily_quota_err, daily_quota_err])
+    recorded_delays: List[float] = []
+
+    generator = RegulatoryGenerator(
+        client=mock_client,
+        max_retries=2,
+        sleep_fn=lambda s: recorded_delays.append(s),
+    )
+    answer = generator.generate_answer("When is CDD required?", [sample_active_chunk])
+
+    assert mock_client.call_count == 1
+    assert recorded_delays == []
+    assert answer.error is not None
+    assert answer.retrieved_chunk_ids == ["rbi_kyc_commercial_banks_2025_c_0042"]
+
+
+def test_fallback_failure_records_combined_error_and_last_model(
+    sample_active_chunk: RetrievedChunk,
+) -> None:
+    """When primary hits 429 daily quota and fallback hits 503, model_name and error record both accurately."""
+    err_429 = DummyAPIError(
+        429,
+        "RESOURCE_EXHAUSTED: Free tier daily quota exceeded. Please retry in 3600s.",
+    )
+    err_503 = DummyAPIError(503, "UNAVAILABLE: high demand")
+    mock_client = MockMultiCallGeminiClient([err_429, err_503])
+
+    generator = RegulatoryGenerator(
+        model_name="gemini-3.5-flash",
+        client=mock_client,
+        max_retries=2,
+        fallback_models=["gemini-3.5-flash-lite"],
+        sleep_fn=lambda _: None,
+    )
+    answer = generator.generate_answer("When is CDD required?", [sample_active_chunk])
+
+    assert mock_client.call_count == 2
+    assert answer.model_name == "gemini-3.5-flash-lite"
+    assert answer.error is not None
+    assert "gemini-3.5-flash:" in answer.error
+    assert "429" in answer.error
+    assert "gemini-3.5-flash-lite:" in answer.error
+    assert "503" in answer.error
+    assert answer.retrieved_chunk_ids == ["rbi_kyc_commercial_banks_2025_c_0042"]
+
+
+def test_explicit_empty_or_whitespace_api_key_treated_as_missing(
+    sample_active_chunk: RetrievedChunk,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Explicitly blank or whitespace-only GEMINI_API_KEY must be treated as missing."""
+    monkeypatch.setenv("GEMINI_API_KEY", "   ")
+    monkeypatch.setenv("GOOGLE_API_KEY", "")
+
+    gen_from_env = RegulatoryGenerator()
+    assert gen_from_env.has_key is False
+    assert gen_from_env.client is None
+
+    # Explicit api_key="" must NOT fall back to settings.gemini_api_key
+    gen_explicit_empty = RegulatoryGenerator(api_key="")
+    assert gen_explicit_empty.has_key is False
+    assert gen_explicit_empty.client is None
+
+    answer = gen_explicit_empty.generate_answer("What is CDD?", [sample_active_chunk])
+    assert answer.error is not None
+    assert "Missing GEMINI_API_KEY" in answer.error
+    assert answer.abstained is False
+
+
+def test_model_name_reads_from_gemini_model_name_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """GEMINI_MODEL_NAME environment variable must configure RegulatoryGenerator.model_name."""
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("GOOGLE_API_KEY", "")
+    monkeypatch.setenv("GEMINI_MODEL_NAME", "gemini-3.6-flash")
+
+    gen = RegulatoryGenerator()
+    assert gen.model_name == "gemini-3.6-flash"
+
+
+def test_sanitize_error_message_redacts_headers_and_tokens() -> None:
+    """Error sanitization must scrub x-goog-api-key headers, Bearer tokens, and query keys."""
+    from src.generation.generator import sanitize_error_message
+
+    dummy_aiza = "AIzaSyDummyKeyValueForRedactionCheck12345"
+    raw = (
+        f"Header x-goog-api-key: {dummy_aiza}; "
+        "Authorization: Bearer tok-secret-99999; "
+        "url=https://example.test?api_key=dummy_param_secret"
+    )
+    cleaned = sanitize_error_message(raw, api_key=dummy_aiza)
+    assert dummy_aiza not in cleaned
+    assert "tok-secret-99999" not in cleaned
+    assert "dummy_param_secret" not in cleaned
+    assert "[REDACTED" in cleaned
+
+
+
+
+
 

@@ -13,6 +13,7 @@ interface SearchPanelProps {
   onIncludeWithdrawnChange: (v: boolean) => void;
   onSubmit: () => void;
   loading: boolean;
+  loadingLabel?: string;
 }
 
 export function SearchPanel({
@@ -24,6 +25,7 @@ export function SearchPanel({
   onIncludeWithdrawnChange,
   onSubmit,
   loading,
+  loadingLabel = 'Searching…',
 }: SearchPanelProps) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,7 +72,7 @@ export function SearchPanel({
             {loading ? (
               <>
                 <Spinner size="sm" className="!text-obsidian" />
-                <span>Searching…</span>
+                <span>{loadingLabel}</span>
               </>
             ) : (
               <>

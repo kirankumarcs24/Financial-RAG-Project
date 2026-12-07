@@ -87,8 +87,16 @@ class RegulatoryAnswer(BaseModel):
         description="Advisory warnings (e.g., withdrawn documents, low confidence)",
     )
     model_name: str = Field(
-        default="gemini-3.8-flash",
+        default="gemini-3.5-flash",
         description="Model name used for generation",
+    )
+    generation_time_ms: Optional[float] = Field(
+        default=None,
+        description="Total elapsed time spent in answer generation in milliseconds",
+    )
+    retry_attempts: int = Field(
+        default=0,
+        description="Number of retry attempts executed after the initial failure",
     )
     error: Optional[str] = Field(
         default=None,

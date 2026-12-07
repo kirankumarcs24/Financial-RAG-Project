@@ -585,3 +585,92 @@ def test_api_module_import() -> None:
     assert hasattr(mod, "RetrieveRequest")
     assert hasattr(mod, "RetrieveResponse")
     assert hasattr(mod, "HealthResponse")
+
+
+def test_handle_ask_preserves_evidence_on_generation_error_response() -> None:
+    """When generator returns a transient/config error RegulatoryAnswer, handle_ask preserves retrieved IDs."""
+    chunks = [_make_chunk(chunk_id=f"rbi_kyc_commercial_banks_2025#c{i}") for i in range(1, 8)]
+    err_answer = RegulatoryAnswer(
+        question="What are CDD requirements?",
+        answer="",
+        abstained=False,
+        is_fully_verified=False,
+        retrieved_chunk_ids=[c.chunk_id for c in chunks],
+        warnings=["Answer generation could not complete due to temporary AI model unavailability."],
+        model_name="gemini-3.5-flash-lite",
+        error="Gemini API temporarily unavailable after 2 retries: 503 UNAVAILABLE",
+    )
+    body = AskRequest(question="What are CDD requirements?", regulator="RBI", top_k=7)
+    result = handle_ask(body, MockRetriever(chunks=chunks), MockGenerator(answer=err_answer))
+
+    assert result.error is not None
+    assert "503" in result.error
+    assert result.answer == ""
+    assert result.abstained is False
+    assert len(result.retrieved_chunk_ids) == 7
+    assert result.retrieval_time_ms is not None and result.retrieval_time_ms >= 0.0
+
+
+def test_handle_generate_reuses_verified_chunks_without_repeating_retrieval() -> None:
+    """handle_generate must resolve chunks by ID without invoking retriever.retrieve."""
+    from src.api.models import GenerateRequest
+    from src.api.router import handle_generate
+
+    chunk = _make_chunk(chunk_id="rbi_kyc_commercial_banks_2025#c1")
+    withdrawn = _make_chunk(
+        chunk_id="rbi_kyc_md_2016_withdrawn#c1",
+        doc_id="rbi_kyc_md_2016_withdrawn",
+        status="withdrawn",
+    )
+
+    class LookupOnlyRetriever(MockRetriever):
+        def retrieve(self, *args: Any, **kwargs: Any) -> List[RetrievedChunk]:
+            raise AssertionError("retriever.retrieve must NOT be called during /generate retry")
+
+        def get_chunks_by_ids(
+            self, chunk_ids: List[str], include_withdrawn: bool = False
+        ) -> List[RetrievedChunk]:
+            pool = [chunk, withdrawn]
+            return [
+                c
+                for c in pool
+                if c.chunk_id in chunk_ids and (include_withdrawn or c.status != "withdrawn")
+            ]
+
+    grounded = _make_grounded_answer("What is CDD?")
+    grounded.generation_time_ms = 420.5
+    grounded.retry_attempts = 1
+
+    body = GenerateRequest(
+        question="What is CDD?",
+        chunk_ids=[chunk.chunk_id, withdrawn.chunk_id],
+        include_withdrawn=False,
+    )
+    result = handle_generate(body, LookupOnlyRetriever(), MockGenerator(answer=grounded))
+
+    assert result.retrieval_time_ms == 0.0
+    assert result.generation_time_ms == 420.5
+    assert result.retry_attempts == 1
+    assert result.is_fully_verified is True
+
+
+def test_health_reads_model_name_from_env_and_treats_whitespace_key_as_unconfigured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """GET /health must honor GEMINI_MODEL_NAME, reject blank keys, and never leak key values."""
+    monkeypatch.setenv("GEMINI_API_KEY", "   ")
+    monkeypatch.setenv("GOOGLE_API_KEY", "")
+    monkeypatch.setenv("GEMINI_MODEL_NAME", "gemini-3.6-flash")
+
+    res_missing = handle_health()
+    assert res_missing.gemini_configured is False
+    assert res_missing.gemini_model == "gemini-3.6-flash"
+    assert any("GEMINI_API_KEY" in w for w in res_missing.warnings)
+
+    dummy_secret = "AIzaSyDummyHealthTestSecretDoNotUse12345"
+    monkeypatch.setenv("GEMINI_API_KEY", dummy_secret)
+    res_present = handle_health()
+    assert res_present.gemini_configured is True
+    assert dummy_secret not in res_present.model_dump_json()
+
+

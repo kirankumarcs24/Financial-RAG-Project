@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getHealth } from '../api/client';
 import type { HealthResponse } from '../types/api';
 
@@ -9,32 +9,83 @@ interface UseHealthResult {
   refresh: () => void;
 }
 
-/** Polls GET /health every `pollIntervalMs` milliseconds. */
-export function useHealth(pollIntervalMs = 60_000): UseHealthResult {
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+interface SharedHealthSnapshot {
+  health: HealthResponse | null;
+  error: string | null;
+  fetchedAt: number;
+}
 
-  const doFetch = useCallback(async () => {
+let sharedSnapshot: SharedHealthSnapshot | null = null;
+let inFlightHealthCheck: Promise<SharedHealthSnapshot> | null = null;
+const subscribers = new Set<(snap: SharedHealthSnapshot) => void>();
+
+function notifySubscribers(snap: SharedHealthSnapshot) {
+  subscribers.forEach((cb) => cb(snap));
+}
+
+async function runSingleHealthFetch(force = false): Promise<SharedHealthSnapshot> {
+  if (!force && sharedSnapshot) {
+    return sharedSnapshot;
+  }
+  if (inFlightHealthCheck) {
+    return inFlightHealthCheck;
+  }
+
+  inFlightHealthCheck = (async () => {
     try {
       const data = await getHealth();
-      setHealth(data);
-      setError(null);
+      sharedSnapshot = { health: data, error: null, fetchedAt: Date.now() };
     } catch (err) {
-      setError((err as Error).message);
+      sharedSnapshot = {
+        health: null,
+        error: (err as Error).message || 'Backend unreachable',
+        fetchedAt: Date.now(),
+      };
     } finally {
-      setLoading(false);
+      inFlightHealthCheck = null;
     }
+    notifySubscribers(sharedSnapshot);
+    return sharedSnapshot;
+  })();
+
+  return inFlightHealthCheck;
+}
+
+/**
+ * Checks GET /health once per session (shared across all mounted components)
+ * without background polling timers. Call `refresh()` for explicit on-demand checks.
+ */
+export function useHealth(): UseHealthResult {
+  const [health, setHealth] = useState<HealthResponse | null>(() => sharedSnapshot?.health ?? null);
+  const [loading, setLoading] = useState(() => sharedSnapshot === null);
+  const [error, setError] = useState<string | null>(() => sharedSnapshot?.error ?? null);
+
+  const refresh = useCallback(() => {
+    setLoading(true);
+    void runSingleHealthFetch(true).finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
-    void doFetch();
-    intervalRef.current = setInterval(() => void doFetch(), pollIntervalMs);
-    return () => {
-      if (intervalRef.current !== null) clearInterval(intervalRef.current);
+    let active = true;
+    const onUpdate = (snap: SharedHealthSnapshot) => {
+      if (!active) return;
+      setHealth(snap.health);
+      setError(snap.error);
+      setLoading(false);
     };
-  }, [doFetch, pollIntervalMs]);
+    subscribers.add(onUpdate);
 
-  return { health, loading, error, refresh: doFetch };
+    if (sharedSnapshot) {
+      onUpdate(sharedSnapshot);
+    } else {
+      void runSingleHealthFetch(false).then(onUpdate);
+    }
+
+    return () => {
+      active = false;
+      subscribers.delete(onUpdate);
+    };
+  }, []);
+
+  return { health, loading, error, refresh };
 }

@@ -19,7 +19,8 @@ function SourceCard({
   isActive: boolean;
   onExpand: () => void;
 }) {
-  const [expanded, setExpanded] = useState(index === 0);
+  // Collapse cards by default so supporting sources remain secondary expandable evidence
+  const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const isWithdrawn = chunk.status === 'withdrawn';
@@ -112,7 +113,7 @@ function SourceCard({
               {isWithdrawn ? 'Withdrawn' : 'Active'}
             </span>
             {chunk.reference_number && (
-              <span className="text-sage-dim truncate max-w-[190px]">
+              <span className="text-sage-dim truncate max-w-[220px]">
                 {chunk.reference_number}
               </span>
             )}
@@ -172,10 +173,10 @@ export function EvidencePanel({ chunks, activeChunkId, onChunkFocused }: Evidenc
     <div className="surface-panel p-5 sm:p-6 flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between pb-2 gap-2">
         <h3 className="font-mono text-xs font-semibold text-sage-support uppercase tracking-wider">
-          Supporting Sources ({chunks.length})
+          SUPPORTING SOURCES ({chunks.length})
         </h3>
         <span className="text-[11px] text-sage-dim">
-          Verbatim regulatory passages
+          Click a passage to inspect the original regulatory excerpt
         </span>
       </div>
 
