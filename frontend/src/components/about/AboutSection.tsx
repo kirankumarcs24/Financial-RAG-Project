@@ -16,71 +16,69 @@ export function AboutSection() {
           <div className="lg:col-span-7">
             <p className="section-kicker mb-2.5">About ReguLens</p>
             <h2 className="font-serif text-3xl sm:text-4xl font-normal text-sage-ink tracking-tight mb-6">
-              Clarity Built on Verifiable Regulatory Sources
+              Clear Answers Backed by Official Sources
             </h2>
 
             <div className="space-y-4 text-sm sm:text-base text-sage-support leading-relaxed">
               <p>
-                Indian financial regulations span hundreds of pages of dense master directions,
-                consolidated circulars, and statutory notifications across multiple authorities.
-                Finding a specific compliance rule — and knowing whether a directive is still in force
-                or has been superseded — often requires tedious manual cross-referencing.
+                Official financial rules and company annual reports are often hundreds of pages long
+                and filled with technical terms. Checking a single rule, or knowing whether an old
+                rule is still active today, can take hours of reading.
               </p>
               <p>
-                ReguLens was developed as an independent research project to make official
-                regulatory knowledge from the Reserve Bank of India (RBI), the Securities and Exchange
-                Board of India (SEBI), and the Insurance Regulatory and Development Authority of India
-                (IRDAI) clear, searchable, and accountable.
+                ReguLens is an independent research project built to make rules from RBI, SEBI, and
+                IRDAI — along with official filings from listed Indian companies — easier to search
+                and understand in plain English.
               </p>
               <p>
-                Rather than offering unsupported general answers, ReguLens ties every explanation
-                directly to the underlying regulatory document, section, and page number — flagging
-                withdrawn rules clearly and abstaining whenever official sources do not support an answer.
+                Every answer links back to the official document and page number where the information
+                appears. Replaced rules stay clearly marked, and ReguLens tells you plainly whenever
+                the loaded documents do not cover your question.
               </p>
             </div>
           </div>
 
-          {/* Right Editorial Principles & Academic Notice */}
+          {/* Right Principles & Academic Notice */}
           <div className="lg:col-span-5 space-y-6 lg:pt-8">
             <div className="space-y-5">
               <div>
                 <h3 className="font-serif text-lg text-sage-ink mb-1">
-                  Source-Supported Explanations
+                  Answers From Official Sources
                 </h3>
                 <p className="text-xs sm:text-sm text-sage-dim leading-relaxed">
-                  Every response presents inline references linked to the exact regulatory passage and
-                  page numbers so readers can verify compliance rules directly.
+                  Every statement includes clickable source references showing the official document
+                  and exact page numbers so you can check the original wording yourself.
                 </p>
               </div>
 
               <div>
                 <h3 className="font-serif text-lg text-sage-ink mb-1">
-                  Active vs. Withdrawn Safeguards
+                  Current vs. Replaced Rules
                 </h3>
                 <p className="text-xs sm:text-sm text-sage-dim leading-relaxed">
-                  Superseded regulations are excluded from active searches by default and clearly
-                  marked whenever accessed for historical comparison.
+                  Outdated regulations are left out of normal searches by default and clearly marked as
+                  inactive when you choose to compare past rules.
                 </p>
               </div>
 
               <div>
                 <h3 className="font-serif text-lg text-sage-ink mb-1">
-                  Honest Boundaries
+                  Honest Missing-Data Notices
                 </h3>
                 <p className="text-xs sm:text-sm text-sage-dim leading-relaxed">
-                  When the official documents in the library do not address a topic, ReguLens states
-                  that clearly instead of guessing.
+                  When an official report or regulation does not answer your question, ReguLens says
+                  so instead of guessing.
                 </p>
               </div>
             </div>
 
             <div className="bg-charcoal rounded-md p-4 text-xs text-sage-dim leading-relaxed">
               <span className="font-mono uppercase tracking-wider text-olive-light block mb-1">
-                Scope &amp; Disclaimer
+                Academic Project Notice
               </span>
-              ReguLens is an independent academic prototype created for educational and research
-              purposes. It is not affiliated with RBI, SEBI, or IRDAI, and its outputs do not
-              constitute formal legal or compliance advice.
+              ReguLens is an independent academic prototype built for education and research. It is
+              not affiliated with RBI, SEBI, or IRDAI, and does not provide legal, regulatory, or
+              investment advice.
             </div>
           </div>
         </div>

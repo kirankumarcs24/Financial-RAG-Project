@@ -1067,6 +1067,145 @@ def test_sanitize_error_message_redacts_headers_and_tokens() -> None:
     assert "[REDACTED" in cleaned
 
 
+def test_simple_english_prompt_structure_and_rules(sample_active_chunk: RetrievedChunk) -> None:
+    """Prompts must require simple English headings, plain term explanations, and strict grounding."""
+    from src.generation.prompts import REGULATORY_SYSTEM_INSTRUCTION, build_generation_prompt
+
+    for required in (
+        "no legal, regulatory, or financial background",
+        "### Simple answer",
+        "### What this means",
+        "### What you need to know",
+        "### Example",
+        "### Source",
+        "Illustrative example (not an official regulatory requirement)",
+        "NEVER repeat the user's question",
+        "WITHDRAWN REGULATORY SAFEGUARD",
+    ):
+        assert required in REGULATORY_SYSTEM_INSTRUCTION
+
+    assert (
+        settings.insufficient_evidence_message
+        == "I could not find enough information in the available official documents to answer this confidently."
+    )
+    assert settings.insufficient_evidence_message in REGULATORY_SYSTEM_INSTRUCTION
+
+    prompt = build_generation_prompt("What documents does a bank need?", [sample_active_chunk])
+    for required_prompt in (
+        "### Simple answer",
+        "### What this means",
+        "### What you need to know",
+        "### Source",
+        "explain technical terms plainly",
+        "PERMITTED CHUNK IDS FOR CITATIONS (STRICT WHITELIST)",
+    ):
+        assert required_prompt in prompt
+
+
+def test_structured_simple_english_answer_preserves_citations_and_validation(
+    sample_active_chunk: RetrievedChunk,
+) -> None:
+    """Structured plain-English answer must preserve verified citations and page metadata."""
+    structured = (
+        "### Simple answer\n"
+        "A bank must verify who a customer is before opening a new account "
+        "[Citation: rbi_kyc_commercial_banks_2025_c_0042].\n\n"
+        "### What this means\n"
+        "Customer Due Diligence (CDD) simply means checking official identity documents so banks know "
+        "who they are doing business with [Citation: rbi_kyc_commercial_banks_2025_c_0042].\n\n"
+        "### What you need to know\n"
+        "- Banks must check customer identity at the start of any account-based relationship "
+        "[Citation: rbi_kyc_commercial_banks_2025_c_0042].\n\n"
+        "### Example\n"
+        "Illustrative example (not an official regulatory requirement): When you open a savings account, "
+        "the bank checks your official ID before activating full services.\n\n"
+        "### Source\n"
+        "- Reserve Bank of India, RBI KYC Directions 2025, Chapter IV / Section 15 (Active), Pages 14-15 "
+        "[Citation: rbi_kyc_commercial_banks_2025_c_0042]."
+    )
+    mock_client = MockGeminiClient(response_text=structured)
+    generator = RegulatoryGenerator(api_key="dummy-key", client=mock_client)
+    result = generator.generate_answer("What does a bank check when opening an account?", [sample_active_chunk])
+
+    assert result.abstained is False
+    assert result.is_fully_verified is True
+    assert len(result.citations) >= 4
+    assert all(c.is_valid for c in result.citations)
+    assert result.citations[0].page_start == 14
+    assert result.citations[0].page_end == 15
+
+
+def test_simple_english_withdrawn_safeguard_enforced_in_prose(
+    sample_withdrawn_chunk: RetrievedChunk,
+) -> None:
+    """Withdrawn rules formatted in simple English must explicitly state superseded/withdrawn status."""
+    cid = sample_withdrawn_chunk.chunk_id
+    unsafe_simple = (
+        "### Simple answer\n"
+        f"Simplified checks apply when opening small accounts [Citation: {cid}].\n\n"
+        "### Source\n"
+        f"- Reserve Bank of India (Page 10) [Citation: {cid}]."
+    )
+    mock_unsafe = MockGeminiClient(response_text=unsafe_simple)
+    gen_unsafe = RegulatoryGenerator(api_key="dummy-key", client=mock_unsafe)
+    res_unsafe = gen_unsafe.generate_answer("What simplified checks exist?", [sample_withdrawn_chunk])
+
+    assert res_unsafe.is_fully_verified is False
+    assert res_unsafe.citation_validation is not None
+    assert len(res_unsafe.citation_validation.withdrawn_warnings) >= 1
+
+    safe_simple = (
+        "### Simple answer\n"
+        f"Historically, the {sample_withdrawn_chunk.title} described simplified rules, "
+        "but that document has been withdrawn and superseded and is not current law "
+        f"[Citation: {cid}].\n\n"
+        "### Source\n"
+        f"- {sample_withdrawn_chunk.title} (Withdrawn, Page 10) "
+        f"[Citation: {cid}]."
+    )
+    mock_safe = MockGeminiClient(response_text=safe_simple)
+    gen_safe = RegulatoryGenerator(api_key="dummy-key", client=mock_safe)
+    res_safe = gen_safe.generate_answer("What simplified checks applied in 2016?", [sample_withdrawn_chunk])
+
+    assert res_safe.abstained is False
+    assert res_safe.citations[0].is_valid is True
+    assert any("withdrawn" in w.lower() for w in res_safe.warnings)
+
+
+def test_gemini_deadline_never_falls_below_10s_minimum(
+    sample_active_chunk: RetrievedChunk,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Generator must never send <10s HttpOptions deadlines and must skip retries below 10s remaining."""
+    fake_clock = [0.0]
+    seen_timeouts: List[Any] = []
+
+    class _RecordingClient:
+        def __init__(self) -> None:
+            self.models = self
+
+        def generate_content(self, model: str, contents: str, config: Any = None) -> Any:
+            if config and getattr(config, "http_options", None):
+                seen_timeouts.append(getattr(config.http_options, "timeout", None))
+            fake_clock[0] += 36.0
+            raise TimeoutError("504 DEADLINE_EXCEEDED")
+
+    monkeypatch.setattr("src.generation.generator.time.monotonic", lambda: fake_clock[0])
+    gen = RegulatoryGenerator(
+        client=_RecordingClient(),
+        timeout_seconds=18.0,
+        total_timeout_seconds=45.0,
+        max_retries=2,
+        fallback_models=["gemini-3.5-flash-lite"],
+        sleep_fn=lambda d: fake_clock.__setitem__(0, fake_clock[0] + d),
+    )
+    ans = gen.generate_answer("What is CDD?", [sample_active_chunk])
+    # First attempt sends 18000ms; remaining is 9s (<10s), so retries/fallback skip instead of sending 7s!
+    assert seen_timeouts == [18000]
+    assert ans.error is not None
+    assert "400" not in ans.error
+
+
 
 
 

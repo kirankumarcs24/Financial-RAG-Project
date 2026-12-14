@@ -35,7 +35,7 @@ function buildGenerationFailureAnswer(
     citation_validation: null,
     retrieved_chunk_ids: chunks.map((c) => c.chunk_id),
     warnings: [
-      'A synthesized answer could not be generated right now, but relevant supporting passages from official regulations were retrieved.',
+      'A written summary could not be prepared right now, so matching passages from official sources are shown below.',
     ],
     model_name: '',
     error: errorMessage || 'Generation unavailable',
@@ -92,10 +92,10 @@ export async function runTwoPhaseQuery(
       retrievalTimeMs,
       answer: {
         question: trimmed,
-        answer: 'I could not find sufficient information in the available regulatory documents.',
+        answer: 'I could not find enough information in the available official documents to answer this confidently.',
         citations: [],
         abstained: true,
-        abstention_reason: 'No matching passages were found in the indexed regulatory documents.',
+        abstention_reason: 'No matching sections were found in the loaded official sources.',
         is_fully_verified: false,
         citation_validation: null,
         retrieved_chunk_ids: [],

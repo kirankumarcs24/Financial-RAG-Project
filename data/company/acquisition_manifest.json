@@ -1,0 +1,93 @@
+[
+  {
+    "acquisition_id": "ACQ_INFY_FY2025_infosys_integrated_annual_report_2024_25",
+    "symbol": "INFY",
+    "fiscal_year": "FY2025",
+    "report_title": "Infosys Integrated Annual Report 2024-25",
+    "source_url": "https://www.infosys.com/investors/reports-filings/annual-report/annual/documents/infosys-ar-25.pdf",
+    "publication_date": null,
+    "download_date": "2026-12-13",
+    "status": "downloaded",
+    "local_path": "C:\\Mini_project\\fin_reg_rag\\data\\company\\raw_pdfs\\INFY\\INFY_FY2025_IAR.pdf",
+    "file_sha256": "a2b9acdfbe79586ffdbe1780c4f14e5b2630743a4c81ee626f812f4c2fff1b44",
+    "reason": "Reconciled manually downloaded official PDF at data/company/raw_pdfs/INFY/INFY_FY2025_IAR.pdf (prior automated IR fetch returned HTTP 403 Forbidden)."
+  },
+  {
+    "acquisition_id": "ACQ_INFY_FY2025_infosys_q4_fy2024_25_audited_ifrs_inr_financial_",
+    "symbol": "INFY",
+    "fiscal_year": "FY2025",
+    "report_title": "Infosys Q4 & FY2024-25 Audited IFRS-INR Financial Statements Release",
+    "source_url": "https://www.infosys.com/investors/reports-filings/quarterly-results/2024-2025/q4/documents/ifrs-inr-press-release.pdf",
+    "publication_date": "2025-04-17",
+    "download_date": "2026-12-13",
+    "status": "manual_upload_required",
+    "local_path": null,
+    "file_sha256": null,
+    "reason": "HTTP 403 (Forbidden); manual upload from official IR portal required."
+  },
+  {
+    "acquisition_id": "ACQ_INFY_FY2024_infosys_q4_fy2023_24_audited_ifrs_inr_financial_",
+    "symbol": "INFY",
+    "fiscal_year": "FY2024",
+    "report_title": "Infosys Q4 & FY2023-24 Audited IFRS-INR Financial Statements Release",
+    "source_url": "https://www.infosys.com/investors/reports-filings/quarterly-results/2023-2024/q4/documents/ifrs-inr-press-release.pdf",
+    "publication_date": "2024-04-18",
+    "download_date": "2026-12-13",
+    "status": "manual_upload_required",
+    "local_path": null,
+    "file_sha256": null,
+    "reason": "HTTP 403 (Forbidden); manual upload from official IR portal required."
+  },
+  {
+    "acquisition_id": "ACQ_RELIANCE_FY2025_reliance_industries_integrated_annual_report_202",
+    "symbol": "RELIANCE",
+    "fiscal_year": "FY2025",
+    "report_title": "Reliance Industries Integrated Annual Report 2024-25",
+    "source_url": "https://www.ril.com/sites/default/files/reports/RIL_IAR_2025.pdf",
+    "publication_date": "2025-08-01",
+    "download_date": "2026-12-13",
+    "status": "downloaded",
+    "local_path": "C:\\Mini_project\\fin_reg_rag\\data\\company\\raw_pdfs\\RELIANCE\\RELIANCE_FY2025_IAR.pdf",
+    "file_sha256": "bb541a68a0440fd4e27527afbb79f9a0e7584ae430fe9af244700709cacc0769",
+    "reason": "Downloaded 11762229 bytes cleanly from official source."
+  },
+  {
+    "acquisition_id": "ACQ_TATAMOTORS_FY2025_tata_motors_integrated_annual_report_2024_25",
+    "symbol": "TATAMOTORS",
+    "fiscal_year": "FY2025",
+    "report_title": "Tata Motors Integrated Annual Report 2024-25",
+    "source_url": "https://www.tatamotors.com/wp-content/uploads/2024/05/tata-motor-IAR-2024-25.pdf",
+    "publication_date": "2025-06-01",
+    "download_date": "2026-12-13",
+    "status": "downloaded",
+    "local_path": "C:\\Mini_project\\fin_reg_rag\\data\\company\\raw_pdfs\\TATAMOTORS\\TATAMOTORS_FY2025_IAR.pdf",
+    "file_sha256": "5e90978857f304a9f08b5eade121e14256756d4c8db0f87cf964f54d512ce360",
+    "reason": "Downloaded 50707487 bytes cleanly from official source."
+  },
+  {
+    "acquisition_id": "ACQ_HDFCBANK_FY2025_hdfc_bank_integrated_annual_report_2024_25",
+    "symbol": "HDFCBANK",
+    "fiscal_year": "FY2025",
+    "report_title": "HDFC Bank Integrated Annual Report 2024-25",
+    "source_url": "https://www.hdfc.bank.in/content/dam/hdfcbankpws/in/en/pdf/annual-reports/2024-25/HDFC_Bank_Annual_Report_2024_25-310202.pdf",
+    "publication_date": null,
+    "download_date": "2026-12-13",
+    "status": "downloaded",
+    "local_path": "C:\\Mini_project\\fin_reg_rag\\data\\company\\raw_pdfs\\HDFCBANK\\HDFCBANK_FY2025_IAR.pdf",
+    "file_sha256": "2a1879eee544526b7cecacb5380c2664f92e0d031361f5d54ffe55370c9487ea",
+    "reason": "Downloaded 9438688 bytes cleanly from official source."
+  },
+  {
+    "acquisition_id": "ACQ_SUNPHARMA_FY2025_sun_pharmaceutical_industries_annual_report_2024",
+    "symbol": "SUNPHARMA",
+    "fiscal_year": "FY2025",
+    "report_title": "Sun Pharmaceutical Industries Annual Report 2024-25",
+    "source_url": "https://sunpharma.com/wp-content/uploads/2025/07/SPIL-Annual-Report-2024-25.pdf",
+    "publication_date": null,
+    "download_date": "2026-12-13",
+    "status": "downloaded",
+    "local_path": "C:\\Mini_project\\fin_reg_rag\\data\\company\\raw_pdfs\\SUNPHARMA\\SUNPHARMA_FY2025_AR.pdf",
+    "file_sha256": "7cf1d4f4697c0d5fcade96cb612e1783bf886b585a6aff97efed59ab625a3eeb",
+    "reason": "Downloaded 15328016 bytes cleanly from official source."
+  }
+]

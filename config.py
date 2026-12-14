@@ -89,6 +89,22 @@ class Settings(BaseModel):
         default_factory=lambda: os.getenv("QDRANT_PATH", str(BASE_DIR / "data" / "qdrant_db"))
     )
 
+    # Isolated Deep Company Analysis Paths (strictly separate from regulatory indexes)
+    company_data_dir: Path = BASE_DIR / "data" / "company"
+    company_db_path: str = Field(
+        default_factory=lambda: os.getenv(
+            "COMPANY_DB_PATH",
+            str(BASE_DIR / "data" / "company" / "company_financials.db"),
+        )
+    )
+    company_bm25_dir: Path = BASE_DIR / "data" / "company" / "bm25_index"
+    company_qdrant_path: str = Field(
+        default_factory=lambda: os.getenv(
+            "COMPANY_QDRANT_PATH",
+            str(BASE_DIR / "data" / "company" / "qdrant_db"),
+        )
+    )
+
     # Tunable Chunking Parameters (500-800 tokens, 50-100 overlap)
     chunk_size: int = Field(
         default=600,
@@ -119,6 +135,17 @@ class Settings(BaseModel):
         ge=1,
         description="Reciprocal Rank Fusion smoothing parameter k",
     )
+    multi_query_count: int = Field(
+        default_factory=lambda: min(4, max(1, int(os.getenv("MULTI_QUERY_COUNT", "4")))),
+        ge=1,
+        le=4,
+        description="Maximum number of alternative search queries generated per user question (capped at 4).",
+    )
+    multi_query_timeout_seconds: float = Field(
+        default_factory=lambda: float(os.getenv("MULTI_QUERY_TIMEOUT_SECONDS", "10.0")),
+        ge=1.0,
+        description="HTTP timeout in seconds for multi-query expansion calls.",
+    )
 
     # Downstream language filtering
     only_languages: list[str] = Field(
@@ -132,7 +159,7 @@ class Settings(BaseModel):
 
     # Strict Grounding Compliance
     insufficient_evidence_message: str = (
-        "I could not find sufficient information in the available regulatory documents."
+        "I could not find enough information in the available official documents to answer this confidently."
     )
 
 

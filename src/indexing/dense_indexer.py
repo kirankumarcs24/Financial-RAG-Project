@@ -5,14 +5,17 @@ enabling semantic vector search with regulatory lifecycle and regulator filterin
 Supports BAAI/bge-m3 embeddings with automatic, deterministic 1024-dim offline fallback.
 """
 
+from array import array
 import hashlib
 import logging
 import math
 import os
 from pathlib import Path
 import re
+import sqlite3
+import threading
 import time
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 import uuid
 import warnings
 
@@ -24,6 +27,110 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_COLLECTION_NAME = "financial_regulations_child_chunks"
 DEFAULT_VECTOR_SIZE = 1024
+
+_MODEL_CACHE: Dict[Tuple[str, str, int], Any] = {}
+_MODEL_CACHE_LOCK = threading.Lock()
+_MODEL_INFER_LOCK = threading.Lock()
+
+
+def clear_dense_model_cache() -> None:
+    """Clear the shared in-process SentenceTransformer model cache (useful in tests)."""
+    with _MODEL_CACHE_LOCK:
+        _MODEL_CACHE.clear()
+
+
+class EmbeddingCache:
+    """SQLite-backed SHA-256 vector cache keyed by (model_name, max_seq_length, embed_text)."""
+
+    def __init__(self, db_path: Union[str, Path], vector_size: int = DEFAULT_VECTOR_SIZE) -> None:
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.vector_size = vector_size
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS embedding_cache (
+                cache_key TEXT PRIMARY KEY,
+                model_name TEXT NOT NULL,
+                max_seq_limit TEXT NOT NULL,
+                text_sha256 TEXT NOT NULL,
+                vector_blob BLOB NOT NULL,
+                created_at REAL NOT NULL
+            )
+            """
+        )
+        self._conn.commit()
+
+    @staticmethod
+    def build_key(model_name: str, max_seq_limit: Optional[int], text: str) -> Tuple[str, str, str]:
+        seq_str = str(max_seq_limit) if max_seq_limit is not None else "default"
+        text_hash = hashlib.sha256((text or "").encode("utf-8")).hexdigest()
+        composite = hashlib.sha256(f"{model_name}::{seq_str}::{text_hash}".encode("utf-8")).hexdigest()
+        return composite, seq_str, text_hash
+
+    def get_many(self, cache_keys: Sequence[str]) -> Dict[str, List[float]]:
+        if not cache_keys:
+            return {}
+        out: Dict[str, List[float]] = {}
+        unique_keys = list(dict.fromkeys(cache_keys))
+        with self._lock:
+            for i in range(0, len(unique_keys), 200):
+                batch = unique_keys[i : i + 200]
+                placeholders = ",".join("?" for _ in batch)
+                rows = self._conn.execute(
+                    f"SELECT cache_key, vector_blob FROM embedding_cache WHERE cache_key IN ({placeholders})",
+                    batch,
+                ).fetchall()
+                for k, blob in rows:
+                    arr = array("f")
+                    arr.frombytes(blob)
+                    if len(arr) == self.vector_size:
+                        out[k] = list(map(float, arr))
+        return out
+
+    def put_many(
+        self,
+        entries: Sequence[Tuple[str, str, str, str, Sequence[float]]],
+    ) -> None:
+        if not entries:
+            return
+        now_ts = time.time()
+        rows = []
+        for cache_key, model_name, seq_str, text_hash, vec in entries:
+            if len(vec) != self.vector_size:
+                continue
+            arr = array("f", (float(x) for x in vec))
+            rows.append((cache_key, model_name, seq_str, text_hash, arr.tobytes(), now_ts))
+        if not rows:
+            return
+        with self._lock:
+            self._conn.executemany(
+                """
+                INSERT INTO embedding_cache (
+                    cache_key, model_name, max_seq_limit, text_sha256, vector_blob, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(cache_key) DO UPDATE SET
+                    vector_blob = excluded.vector_blob,
+                    created_at = excluded.created_at
+                """,
+                rows,
+            )
+            self._conn.commit()
+
+    def count(self) -> int:
+        with self._lock:
+            row = self._conn.execute("SELECT COUNT(*) FROM embedding_cache").fetchone()
+            return int(row[0]) if row else 0
+
+    def close(self) -> None:
+        with self._lock:
+            if self._conn is not None:
+                try:
+                    self._conn.close()
+                except Exception:
+                    pass
+                self._conn = None  # type: ignore[assignment]
 
 
 def format_duration(seconds: float) -> str:
@@ -81,6 +188,8 @@ class DenseIndexer:
         allow_fallback: bool = False,
         num_threads: Optional[int] = None,
         device: str = "cpu",
+        max_seq_length: Optional[int] = None,
+        cache_path: Optional[Union[str, Path]] = None,
     ) -> None:
         """Initialize DenseIndexer.
 
@@ -93,6 +202,8 @@ class DenseIndexer:
             allow_fallback: Whether deterministic fallback is permitted if model fails (default: False).
             num_threads: Number of CPU threads to configure for PyTorch.
             device: Compute device ('cpu' explicitly).
+            max_seq_length: Optional max sequence length override (None keeps model default).
+            cache_path: Optional SQLite path for SHA-256 embedding cache.
         """
         self.qdrant_path = qdrant_path or str(settings.qdrant_path)
         self.collection_name = collection_name
@@ -101,6 +212,14 @@ class DenseIndexer:
         self.custom_embedder = embedder
         self.allow_fallback = allow_fallback
         self.device = device
+        self.max_seq_length = int(max_seq_length) if max_seq_length is not None else None
+        self.cache_path = Path(cache_path) if cache_path is not None else None
+        self._embedding_cache: Optional[EmbeddingCache] = (
+            EmbeddingCache(self.cache_path, vector_size=self.vector_size)
+            if self.cache_path is not None
+            else None
+        )
+        self.last_index_stats: Dict[str, int] = {}
 
         # Configure reasonable CPU thread count
         cpu_total = os.cpu_count() or 4
@@ -127,9 +246,17 @@ class DenseIndexer:
         return self._use_fallback
 
     def _init_model(self) -> None:
-        """Lazily initialize sentence transformer model or fallback."""
+        """Lazily initialize or reuse cached sentence transformer model or fallback."""
         if self.custom_embedder is not None or self._model is not None or self._use_fallback:
             return
+
+        cache_key = (self.model_name, self.device, int(self.num_threads))
+        with _MODEL_CACHE_LOCK:
+            cached = _MODEL_CACHE.get(cache_key)
+            if cached is not None:
+                self._model = cached
+                logger.info("Reusing cached dense model '%s' on %s", self.model_name, self.device)
+                return
 
         try:
             import torch
@@ -140,13 +267,20 @@ class DenseIndexer:
                 torch.set_num_threads(self.num_threads)
                 logger.info("Configured PyTorch CPU threads: %d", self.num_threads)
 
-            # Explicitly use CPU and local weights only
-            self._model = SentenceTransformer(
-                self.model_name,
-                device=self.device,
-                local_files_only=True,
-            )
-            logger.info("Loaded local dense model '%s' on %s", self.model_name, self.device)
+            with _MODEL_CACHE_LOCK:
+                cached = _MODEL_CACHE.get(cache_key)
+                if cached is not None:
+                    self._model = cached
+                    return
+                # Explicitly use CPU and local weights only
+                model = SentenceTransformer(
+                    self.model_name,
+                    device=self.device,
+                    local_files_only=True,
+                )
+                _MODEL_CACHE[cache_key] = model
+                self._model = model
+                logger.info("Loaded local dense model '%s' on %s", self.model_name, self.device)
         except Exception as exc:
             if not self.allow_fallback:
                 raise RuntimeError(
@@ -178,13 +312,25 @@ class DenseIndexer:
         if self._model is not None:
             import torch
 
-            with torch.inference_mode():
-                embeddings = self._model.encode(
-                    texts,
-                    batch_size=batch_size,
-                    normalize_embeddings=True,
-                    show_progress_bar=False,
+            with _MODEL_INFER_LOCK:
+                prev_len = getattr(self._model, "max_seq_length", None)
+                changed_len = (
+                    self.max_seq_length is not None
+                    and prev_len != self.max_seq_length
                 )
+                if changed_len:
+                    self._model.max_seq_length = self.max_seq_length
+                try:
+                    with torch.inference_mode():
+                        embeddings = self._model.encode(
+                            texts,
+                            batch_size=batch_size,
+                            normalize_embeddings=True,
+                            show_progress_bar=False,
+                        )
+                finally:
+                    if changed_len and prev_len is not None:
+                        self._model.max_seq_length = prev_len
             return [list(map(float, vec)) for vec in embeddings]
 
         if not self.allow_fallback:
@@ -335,20 +481,32 @@ class DenseIndexer:
             "documents": docs,
         }
 
+    @staticmethod
+    def _select_embed_input(chunk: Dict[str, Any]) -> str:
+        return (
+            chunk.get("embed_text")
+            or chunk.get("full_content")
+            or f"{chunk.get('context_header', '')}\n\n{chunk.get('text', '')}"
+        )
+
     def index_chunks(
         self,
         chunks: List[Dict[str, Any]],
         batch_size: int = 4,
         recreate: bool = False,
         resume: bool = True,
+        upsert_batch_size: Optional[int] = None,
+        sort_by_length: bool = False,
     ) -> int:
         """Embed and upsert child chunks into Qdrant collection with resumability.
 
         Args:
             chunks: List of chunk dictionaries. Only child chunks (is_parent == False) are indexed.
-            batch_size: Batch size for embedding and upsert (default: 4 for CPU).
+            batch_size: Batch size for model inference (default: 4 for CPU).
             recreate: Whether to recreate collection before indexing.
             resume: Whether to skip chunks already indexed with genuine BGE-M3 vectors (default: True).
+            upsert_batch_size: Optional Qdrant checkpoint size (defaults to batch_size).
+            sort_by_length: Whether to sort chunks by text length before batching to minimize padding.
 
         Returns:
             Total count of points in collection after indexing.
@@ -359,10 +517,27 @@ class DenseIndexer:
         if not self.client.collection_exists(self.collection_name):
             self.create_collection(recreate=False)
 
-        # Invariant: index child chunks only
-        child_chunks = [c for c in chunks if not c.get("is_parent", False)]
+        # Invariant: index unique child chunks only
+        raw_children = [c for c in chunks if not c.get("is_parent", False)]
+        dedup_children: List[Dict[str, Any]] = []
+        seen_ids: Set[str] = set()
+        for c in raw_children:
+            cid = c.get("chunk_id")
+            if cid and cid not in seen_ids:
+                seen_ids.add(cid)
+                dedup_children.append(c)
+        child_chunks = dedup_children
+
         if not child_chunks:
             logger.warning("No child chunks provided for dense indexing.")
+            self.last_index_stats = {
+                "skipped_existing": 0,
+                "targeted": 0,
+                "cache_hits": 0,
+                "cache_misses": 0,
+                "vectors_computed": 0,
+                "qdrant_upserted": 0,
+            }
             return 0
 
         # Resume logic: skip already indexed genuine chunks
@@ -377,37 +552,82 @@ class DenseIndexer:
                 len(chunks_to_index),
             )
         else:
-            chunks_to_index = child_chunks
+            chunks_to_index = list(child_chunks)
 
         if not chunks_to_index:
             logger.info(
                 "All %d child chunks already have genuine BGE-M3 vectors in Qdrant. Nothing to index.",
                 len(child_chunks),
             )
+            self.last_index_stats = {
+                "skipped_existing": len(child_chunks),
+                "targeted": 0,
+                "cache_hits": 0,
+                "cache_misses": 0,
+                "vectors_computed": 0,
+                "qdrant_upserted": 0,
+            }
             return self.count()
 
-        total_batches = (len(chunks_to_index) + batch_size - 1) // batch_size
+        if sort_by_length:
+            chunks_to_index = sorted(
+                chunks_to_index,
+                key=lambda c: len(self._select_embed_input(c)),
+            )
+
+        eff_upsert_bs = max(batch_size, int(upsert_batch_size)) if upsert_batch_size is not None else batch_size
+        total_batches = (len(chunks_to_index) + eff_upsert_bs - 1) // eff_upsert_bs
         logger.info(
-            "Indexing %d chunks in Qdrant (batch size %d, %d batches, CPU threads %d)...",
+            "Indexing %d chunks in Qdrant (embed batch %d, upsert checkpoint %d, %d checkpoints, CPU threads %d, max_seq=%s)...",
             len(chunks_to_index),
             batch_size,
+            eff_upsert_bs,
             total_batches,
             self.num_threads,
+            self.max_seq_length or "default",
         )
 
         total_upserted = 0
+        cache_hits = 0
+        cache_misses = 0
         start_time = time.time()
 
-        for b_idx, i in enumerate(range(0, len(chunks_to_index), batch_size), start=1):
-            batch = chunks_to_index[i : i + batch_size]
-            texts = [
-                b.get("full_content") or f"{b.get('context_header', '')}\n\n{b.get('text', '')}"
-                for b in batch
-            ]
-            vectors = self.embed_texts(texts, batch_size=batch_size)
+        for b_idx, i in enumerate(range(0, len(chunks_to_index), eff_upsert_bs), start=1):
+            batch = chunks_to_index[i : i + eff_upsert_bs]
+            texts = [self._select_embed_input(b) for b in batch]
+
+            vectors: List[Optional[List[float]]] = [None] * len(batch)
+            key_tuples: List[Tuple[str, str, str]] = []
+            if self._embedding_cache is not None:
+                key_tuples = [
+                    EmbeddingCache.build_key(self.model_name, self.max_seq_length, t)
+                    for t in texts
+                ]
+                cached_map = self._embedding_cache.get_many([kt[0] for kt in key_tuples])
+                for idx_in_batch, kt in enumerate(key_tuples):
+                    if kt[0] in cached_map:
+                        vectors[idx_in_batch] = cached_map[kt[0]]
+                        cache_hits += 1
+
+            miss_indices = [idx_in_batch for idx_in_batch, v in enumerate(vectors) if v is None]
+            if miss_indices:
+                miss_texts = [texts[idx_in_batch] for idx_in_batch in miss_indices]
+                computed_vecs = self.embed_texts(miss_texts, batch_size=batch_size)
+                cache_misses += len(miss_indices)
+
+                cache_entries: List[Tuple[str, str, str, str, Sequence[float]]] = []
+                for idx_in_batch, vec in zip(miss_indices, computed_vecs):
+                    vectors[idx_in_batch] = vec
+                    if self._embedding_cache is not None and not self._use_fallback:
+                        ck, seq_s, th = key_tuples[idx_in_batch]
+                        cache_entries.append((ck, self.model_name, seq_s, th, vec))
+                if self._embedding_cache is not None and cache_entries:
+                    self._embedding_cache.put_many(cache_entries)
 
             points: List[models.PointStruct] = []
             for chunk, vec in zip(batch, vectors):
+                if vec is None:
+                    continue
                 chunk_id = chunk["chunk_id"]
                 point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, chunk_id))
 
@@ -440,7 +660,8 @@ class DenseIndexer:
 
                 points.append(models.PointStruct(id=point_id, vector=vec, payload=payload))
 
-            self.client.upsert(collection_name=self.collection_name, points=points)
+            if points:
+                self.client.upsert(collection_name=self.collection_name, points=points)
             total_upserted += len(points)
 
             elapsed = time.time() - start_time
@@ -466,10 +687,20 @@ class DenseIndexer:
                 rate,
             )
 
+        self.last_index_stats = {
+            "skipped_existing": len(child_chunks) - len(chunks_to_index),
+            "targeted": len(chunks_to_index),
+            "cache_hits": cache_hits,
+            "cache_misses": cache_misses,
+            "vectors_computed": cache_misses,
+            "qdrant_upserted": total_upserted,
+        }
         logger.info(
-            "Successfully indexed %d chunks in Qdrant (Collection points: %d)",
+            "Successfully indexed %d chunks in Qdrant (Collection points: %d, cache hits=%d, computed=%d)",
             total_upserted,
             self.count(),
+            cache_hits,
+            cache_misses,
         )
         return self.count()
 
@@ -548,7 +779,12 @@ class DenseIndexer:
         return info.points_count or 0
 
     def close(self) -> None:
-        """Close Qdrant client connection and release filesystem lock."""
+        """Close Qdrant client connection, embedding cache, and release filesystem lock."""
+        if getattr(self, "_embedding_cache", None) is not None:
+            try:
+                self._embedding_cache.close()  # type: ignore[union-attr]
+            except Exception:
+                pass
         if hasattr(self, "client") and self.client is not None:
             try:
                 self.client.close()

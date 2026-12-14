@@ -46,3 +46,9 @@ frontend/dist/
 
 # Large downloaded ML models
 models/
+# Company Analysis generated data - keep locally
+data/company/bm25_index/
+data/company/qdrant_db/
+data/company/processed/
+data/company/raw_pdfs/
+data/company/*.db

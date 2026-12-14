@@ -3,6 +3,11 @@
  * Reads VITE_API_BASE_URL from the Vite environment; falls back to localhost:8000.
  * The Gemini API key is never referenced here — it lives only in the backend.
  */
+import {
+  buildBackendUnavailableMessage,
+  readApiError,
+  resolveApiBase,
+} from './apiConfig';
 import type {
   AskRequest,
   AskResponse,
@@ -12,8 +17,7 @@ import type {
   RetrieveResponse,
 } from '../types/api';
 
-const API_BASE: string =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:8000';
+const API_BASE: string = resolveApiBase();
 
 /** Generic fetch wrapper with typed response, explicit timeout, and optional external AbortSignal. */
 async function apiFetch<T>(
@@ -50,14 +54,7 @@ async function apiFetch<T>(
     });
 
     if (!response.ok) {
-      let detail = `HTTP ${response.status} ${response.statusText}`;
-      try {
-        const body = (await response.json()) as { detail?: string };
-        if (body?.detail) detail = body.detail;
-      } catch {
-        // keep the status text
-      }
-      throw new Error(detail);
+      throw await readApiError(response, API_BASE);
     }
 
     return (await response.json()) as T;
@@ -71,9 +68,7 @@ async function apiFetch<T>(
       throw new DOMException('Request superseded', 'AbortError');
     }
     if (err instanceof TypeError) {
-      throw new Error(
-        `Network error — cannot reach the backend at ${API_BASE}. Please verify the service is running.`,
-      );
+      throw new Error(buildBackendUnavailableMessage(API_BASE));
     }
     throw err;
   } finally {

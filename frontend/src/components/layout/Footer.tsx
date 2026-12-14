@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Scale, ExternalLink } from 'lucide-react';
 import { SECTIONS, scrollToSection, type SectionId } from '../../hooks/useActiveSection';
 
@@ -35,18 +36,18 @@ export function Footer({ onNavigateSection }: FooterProps) {
               </div>
             </div>
             <p className="text-sage-dim text-xs leading-relaxed max-w-md mt-3">
-              Clear, source-supported insights across official Indian financial regulations from RBI, SEBI, and IRDAI.
-              Built to make complex regulatory rules easier to navigate and verify.
+              Plain-English answers from official RBI, SEBI, and IRDAI documents, alongside verified
+              financial results and annual report search for listed Indian companies.
             </p>
           </div>
 
-          {/* Section Navigation */}
+          {/* Section Navigation (About strictly last) */}
           <div>
             <p className="text-sage-support text-[10px] font-mono font-semibold uppercase tracking-widest mb-3">
               Sections
             </p>
             <ul className="space-y-2">
-              {SECTIONS.map((sec) => (
+              {SECTIONS.filter((sec) => sec.id !== 'about').map((sec) => (
                 <li key={sec.id}>
                   <a
                     href={`#${sec.id}`}
@@ -60,6 +61,26 @@ export function Footer({ onNavigateSection }: FooterProps) {
                   </a>
                 </li>
               ))}
+              <li>
+                <Link
+                  to="/company"
+                  className="text-sage-dim hover:text-olive-light text-xs tracking-wide transition-colors"
+                >
+                  Company Analysis
+                </Link>
+              </li>
+              <li>
+                <a
+                  href="#about"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleNav('about');
+                  }}
+                  className="text-sage-dim hover:text-olive-light text-xs tracking-wide transition-colors"
+                >
+                  About
+                </a>
+              </li>
             </ul>
           </div>
 
@@ -95,7 +116,7 @@ export function Footer({ onNavigateSection }: FooterProps) {
             Independent academic research prototype · Not legal advice · Not affiliated with RBI, SEBI, or IRDAI.
           </p>
           <p className="font-mono text-sage-muted">
-            Verify important decisions against official regulator publications.
+            Always verify important decisions with official sources.
           </p>
         </div>
       </div>

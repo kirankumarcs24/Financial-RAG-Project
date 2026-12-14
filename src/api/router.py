@@ -37,6 +37,8 @@ from src.generation.generator import (
 )
 from src.generation.models import RegulatoryAnswer
 from src.retrieval.hybrid_retriever import HybridRetriever
+from src.retrieval.query_generator import MultiQueryGenerator
+from src.retrieval.rag_fusion_retriever import RAGFusionRetriever
 
 logger = logging.getLogger(__name__)
 _retrieve_lock = threading.Lock()
@@ -88,6 +90,8 @@ def handle_health() -> HealthResponse:
 def _map_result_to_ask_response(
     result: RegulatoryAnswer,
     retrieval_time_ms: Optional[float],
+    generated_queries: Optional[List[str]] = None,
+    multi_query_fallback: bool = False,
 ) -> AskResponse:
     """Map a RegulatoryAnswer domain object to the public AskResponse schema."""
     api_citations = [
@@ -137,24 +141,69 @@ def _map_result_to_ask_response(
         retrieval_time_ms=retrieval_time_ms,
         generation_time_ms=result.generation_time_ms,
         retry_attempts=result.retry_attempts,
+        generated_queries=list(generated_queries or []),
+        multi_query_fallback=multi_query_fallback,
     )
+
+
+def _execute_retrieval(
+    question: str,
+    top_k: int,
+    regulator: Optional[str],
+    include_withdrawn: bool,
+    retriever: HybridRetriever,
+    query_generator: Optional[MultiQueryGenerator] = None,
+    use_multi_query: bool = True,
+    rerank: bool = False,
+):
+    """Run RAG-Fusion multi-query retrieval when enabled, or single-query fallback."""
+    if query_generator is not None and use_multi_query:
+        fusion = RAGFusionRetriever(
+            hybrid_retriever=retriever,
+            query_generator=query_generator,
+        )
+        res = fusion.retrieve_with_fusion(
+            query=question,
+            top_k=top_k,
+            regulator=regulator,
+            include_withdrawn=include_withdrawn,
+            rerank=rerank,
+            use_multi_query=True,
+        )
+        return res.chunks, res.queries_used, res.used_fallback
+
+    retrieve_kwargs: dict = {
+        "query": question,
+        "top_k": top_k,
+        "regulator": regulator,
+        "include_withdrawn": include_withdrawn,
+    }
+    if rerank:
+        retrieve_kwargs["rerank"] = True
+    chunks = retriever.retrieve(**retrieve_kwargs)
+    return chunks, [question], not use_multi_query
 
 
 def handle_ask(
     body: AskRequest,
     retriever: HybridRetriever,
     generator: RegulatoryGenerator,
+    query_generator: Optional[MultiQueryGenerator] = None,
 ) -> AskResponse:
     """Business logic for POST /ask."""
     # 1. Retrieve (serialized to protect local Qdrant & lazy BGE-M3 init under parallel requests)
     ret_start = time.monotonic()
     try:
         with _retrieve_lock:
-            chunks = retriever.retrieve(
-                query=body.question,
+            chunks, queries_used, mq_fallback = _execute_retrieval(
+                question=body.question,
                 top_k=body.top_k,
                 regulator=body.regulator,
                 include_withdrawn=body.include_withdrawn,
+                retriever=retriever,
+                query_generator=query_generator,
+                use_multi_query=body.use_multi_query,
+                rerank=body.rerank,
             )
     except Exception as exc:
         logger.error("Retrieval failed: %s", exc, exc_info=True)
@@ -181,15 +230,21 @@ def handle_ask(
         result.generation_time_ms = round((time.monotonic() - gen_start) * 1000.0, 2)
 
     logger.info(
-        "/ask timing: retrieval_time_ms=%.1f generation_time_ms=%.1f retries=%d chunks=%d error=%s",
+        "/ask timing: retrieval_time_ms=%.1f generation_time_ms=%.1f retries=%d queries=%d chunks=%d error=%s",
         retrieval_time_ms,
         result.generation_time_ms,
         result.retry_attempts,
+        len(queries_used),
         len(chunks),
         bool(result.error),
     )
 
-    return _map_result_to_ask_response(result, retrieval_time_ms=retrieval_time_ms)
+    return _map_result_to_ask_response(
+        result,
+        retrieval_time_ms=retrieval_time_ms,
+        generated_queries=queries_used,
+        multi_query_fallback=mq_fallback,
+    )
 
 
 def handle_generate(
@@ -239,16 +294,21 @@ def handle_generate(
 def handle_retrieve(
     body: RetrieveRequest,
     retriever: HybridRetriever,
+    query_generator: Optional[MultiQueryGenerator] = None,
 ) -> RetrieveResponse:
     """Business logic for POST /retrieve."""
     ret_start = time.monotonic()
     try:
         with _retrieve_lock:
-            chunks = retriever.retrieve(
-                query=body.question,
+            chunks, queries_used, mq_fallback = _execute_retrieval(
+                question=body.question,
                 top_k=body.top_k,
                 regulator=body.regulator,
                 include_withdrawn=body.include_withdrawn,
+                retriever=retriever,
+                query_generator=query_generator,
+                use_multi_query=body.use_multi_query,
+                rerank=body.rerank,
             )
     except Exception as exc:
         logger.error("Retrieval failed: %s", exc, exc_info=True)
@@ -257,7 +317,12 @@ def handle_retrieve(
             detail=f"Retrieval service error: {type(exc).__name__} — {exc}",
         )
     retrieval_time_ms = round((time.monotonic() - ret_start) * 1000.0, 2)
-    logger.info("/retrieve timing: retrieval_time_ms=%.1f chunks=%d", retrieval_time_ms, len(chunks))
+    logger.info(
+        "/retrieve timing: retrieval_time_ms=%.1f queries=%d chunks=%d",
+        retrieval_time_ms,
+        len(queries_used),
+        len(chunks),
+    )
 
     api_chunks = [
         ChunkMetadata(
@@ -290,4 +355,6 @@ def handle_retrieve(
         total_retrieved=len(api_chunks),
         chunks=api_chunks,
         retrieval_time_ms=retrieval_time_ms,
+        generated_queries=queries_used,
+        multi_query_fallback=mq_fallback,
     )

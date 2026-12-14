@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, FileText, AlertTriangle, Copy, Check, BookOpen } from 'lucide-react';
+import { formatPageRangeLabel, resolveSourceExpansion } from '../answer/citationUtils';
 import type { ChunkMetadata } from '../../types/api';
 
 interface EvidencePanelProps {
@@ -26,8 +27,13 @@ function SourceCard({
   const isWithdrawn = chunk.status === 'withdrawn';
 
   useEffect(() => {
+    setExpanded((prev) =>
+      resolveSourceExpansion({
+        currentlyExpanded: prev,
+        isCitationActivated: isActive,
+      }),
+    );
     if (isActive) {
-      setExpanded(true);
       setTimeout(() => {
         cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         cardRef.current?.classList.add('source-highlighted');
@@ -47,10 +53,7 @@ function SourceCard({
       .catch(() => {});
   };
 
-  const pageLabel =
-    chunk.page_start === chunk.page_end
-      ? `Page ${chunk.page_start}`
-      : `Pages ${chunk.page_start}–${chunk.page_end}`;
+  const pageLabel = formatPageRangeLabel(chunk.page_start, chunk.page_end);
 
   return (
     <div
@@ -89,9 +92,9 @@ function SourceCard({
 
         <div className="flex-1 min-w-0">
           {isWithdrawn && (
-            <div className="flex items-center gap-1.5 mb-1.5 text-warning-text font-mono text-[10px] font-semibold uppercase tracking-wider">
-              <AlertTriangle className="h-3 w-3 shrink-0" strokeWidth={2} />
-              <span>Withdrawn Regulation · Historical Reference Only</span>
+            <div className="flex items-center gap-1.5 mb-1.5 text-warning-text text-xs font-medium">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
+              <span>Replaced / Old Rule — Historical Comparison Only (Not Active Today)</span>
             </div>
           )}
 
@@ -99,44 +102,44 @@ function SourceCard({
             {chunk.title}
           </p>
 
-          <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[10px] font-mono">
+          <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px]">
             <span className="px-1.5 py-0.5 rounded-sm border border-charcoal-line bg-charcoal text-sage-support font-semibold">
               {chunk.regulator}
             </span>
             <span
-              className={`px-1.5 py-0.5 rounded-sm border uppercase ${
+              className={`px-1.5 py-0.5 rounded-sm border ${
                 isWithdrawn
                   ? 'bg-obsidian border-warning-border text-warning-text'
                   : 'bg-olive-wash border-olive/40 text-olive-light'
               }`}
             >
-              {isWithdrawn ? 'Withdrawn' : 'Active'}
+              {isWithdrawn ? 'Old / Withdrawn Rule' : 'Current Active Rule'}
             </span>
             {chunk.reference_number && (
-              <span className="text-sage-dim truncate max-w-[220px]">
+              <span className="text-sage-dim font-mono text-[10px] truncate max-w-[220px]">
                 {chunk.reference_number}
               </span>
             )}
           </div>
 
-          <p className="text-[11px] text-sage-dim mt-2 leading-snug">
-            <span className="font-mono text-sage-support mr-1">§</span>
+          <p className="text-xs text-sage-dim mt-2 leading-snug">
             <span className="text-sage-support">{chunk.section_path}</span>
             {chunk.clause && <span className="ml-1 text-sage-dim">· Clause {chunk.clause}</span>}
-            <span className="ml-2 font-mono text-sage-body">· {pageLabel}</span>
+            <span className="ml-2 font-medium text-sage-body">· {pageLabel}</span>
           </p>
         </div>
 
-        <span className="text-sage-dim mt-1 shrink-0">
+        <span className="text-sage-dim mt-1 shrink-0 inline-flex items-center gap-1 text-[11px]">
+          <span className="hidden sm:inline">{expanded ? 'Hide text' : 'Original wording'}</span>
           {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
         </span>
       </button>
 
       {expanded && (
         <div className="px-4 pb-4 border-t border-charcoal-line/70 pt-3 space-y-2.5">
-          <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-sage-dim">
-            <span className="flex items-center gap-1.5 text-sage-support font-semibold">
-              <FileText className="h-3 w-3" /> Official Document Excerpt
+          <div className="flex items-center justify-between text-xs text-sage-dim">
+            <span className="flex items-center gap-1.5 text-sage-support font-medium">
+              <FileText className="h-3.5 w-3.5" /> Original wording from official document
             </span>
             <button
               type="button"
@@ -172,11 +175,11 @@ export function EvidencePanel({ chunks, activeChunkId, onChunkFocused }: Evidenc
   return (
     <div className="surface-panel p-5 sm:p-6 flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between pb-2 gap-2">
-        <h3 className="font-mono text-xs font-semibold text-sage-support uppercase tracking-wider">
-          SUPPORTING SOURCES ({chunks.length})
+        <h3 className="font-serif text-lg sm:text-xl font-normal text-sage-ink">
+          Official Sources — Original Wording ({chunks.length})
         </h3>
-        <span className="text-[11px] text-sage-dim">
-          Click a passage to inspect the original regulatory excerpt
+        <span className="text-xs text-sage-dim">
+          Click any item to read the exact wording from the official PDF
         </span>
       </div>
 

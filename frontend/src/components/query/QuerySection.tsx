@@ -208,13 +208,13 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Heading */}
         <div className="max-w-2xl mb-10">
-          <p className="section-kicker mb-2.5">Regulatory Inquiry</p>
+          <p className="section-kicker mb-2.5">Financial Rules Guide</p>
           <h2 className="font-serif text-3xl sm:text-4xl font-normal text-sage-ink tracking-tight mb-3">
-            Query Indian Financial Regulations
+            Ask a Question About Financial Rules
           </h2>
           <p className="text-sm sm:text-base text-sage-support leading-relaxed">
-            Ask a compliance or regulatory question across RBI, SEBI, and IRDAI publications.
-            Every response is grounded in official document text with verifiable citations and page references.
+            Ask us about RBI, SEBI or IRDAI rules. We will explain the answer in simple English and
+            show you the official source.
           </p>
         </div>
 
@@ -228,7 +228,7 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
           onIncludeWithdrawnChange={setIncludeWithdrawn}
           onSubmit={() => void executeQuery()}
           loading={isBusy}
-          loadingLabel={state.stage === 'generating' ? 'Generating answer…' : 'Searching…'}
+          loadingLabel={state.stage === 'generating' ? 'Writing simple answer…' : 'Searching rules…'}
         />
 
         {/* Sample Queries */}
@@ -250,8 +250,8 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
                 <div className="text-xs sm:text-sm">
                   <span className="font-medium text-sage-ink block">
                     {state.stage === 'retrieving'
-                      ? 'Step 1 of 2 — Searching regulatory documents…'
-                      : `Step 1 of 2 — Retrieved ${state.chunks.length} supporting passages${
+                      ? 'Step 1 of 2 — Looking up matching official documents…'
+                      : `Step 1 of 2 — Found ${state.chunks.length} official rule passages${
                           state.retrievalTimeMs != null
                             ? ` (${(state.retrievalTimeMs / 1000).toFixed(2)}s)`
                             : ''
@@ -259,7 +259,7 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
                   </span>
                   {state.stage === 'retrieving' && (
                     <span className="text-[11px] text-sage-dim mt-1 block">
-                      First query after startup loads local semantic models and may take up to a minute.
+                      The first question after startup can take up to a minute while search tools finish loading.
                     </span>
                   )}
                 </div>
@@ -281,8 +281,8 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
                     }
                   >
                     {state.stage === 'generating'
-                      ? 'Step 2 of 2 — Generating answer from retrieved passages…'
-                      : 'Step 2 of 2 — Generate consolidated answer'}
+                      ? 'Step 2 of 2 — Writing a simple English explanation from the official text…'
+                      : 'Step 2 of 2 — Write a simple English explanation'}
                   </span>
                 </div>
               </div>
@@ -304,11 +304,10 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
                 <AlertCircle className="h-5 w-5 text-warning-text shrink-0 mt-0.5" strokeWidth={1.75} />
                 <div>
                   <p className="font-serif text-base font-medium text-sage-ink mb-1">
-                    Unable to Complete Regulatory Search
+                    Could Not Complete Search
                   </p>
                   <p className="text-xs sm:text-sm text-warning-text/90 leading-relaxed">
-                    The regulatory search service is currently unreachable or encountered an unexpected error.
-                    Please verify the service connection and try again.
+                    We could not reach the search service or finish your request right now. Please check your connection and try again.
                   </p>
                   {!state.message.toLowerCase().includes('uvicorn') && (
                     <p className="text-[11px] font-mono text-warning-muted mt-2 break-words">

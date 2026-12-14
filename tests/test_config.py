@@ -19,7 +19,7 @@ def test_default_config_parameters() -> None:
 
 def test_grounding_rejection_string() -> None:
     """Verify exact wording for insufficient evidence rejection."""
-    expected = "I could not find sufficient information in the available regulatory documents."
+    expected = "I could not find enough information in the available official documents to answer this confidently."
     assert settings.insufficient_evidence_message == expected
 
 

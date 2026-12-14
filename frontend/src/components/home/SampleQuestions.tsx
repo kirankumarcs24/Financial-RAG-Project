@@ -10,24 +10,24 @@ export interface SampleQuestionItem {
 
 export const SAMPLE_QUESTIONS: SampleQuestionItem[] = [
   {
-    q: 'What are the customer due diligence requirements under RBI KYC regulations?',
+    q: 'What documents does a bank need to verify my identity (KYC)?',
     regulator: 'RBI',
-    tag: 'RBI · KYC 2025',
+    tag: 'RBI · Bank KYC Rules',
   },
   {
-    q: 'What are the disclosure requirements under SEBI LODR regulations?',
+    q: 'What important updates must listed companies share with investors?',
     regulator: 'SEBI',
-    tag: 'SEBI · LODR 2024',
+    tag: 'SEBI · Company Disclosures',
   },
   {
-    q: 'What are the key obligations of insurers under IRDAI policyholder protection regulations?',
+    q: 'What protections do insurance customers have when making a claim?',
     regulator: 'IRDAI',
-    tag: 'IRDAI · PPHI 2024',
+    tag: 'IRDAI · Policyholder Rights',
   },
   {
-    q: 'What are the requirements for maintaining customer records under RBI directions?',
+    q: 'How must banks safely keep customer records and update KYC details?',
     regulator: 'RBI',
-    tag: 'RBI · Record Keeping',
+    tag: 'RBI · Customer Records',
   },
 ];
 
@@ -39,8 +39,8 @@ interface SampleQuestionsProps {
 export function SampleQuestions({ onSelect, disabled = false }: SampleQuestionsProps) {
   return (
     <div className="mt-8">
-      <p className="text-[11px] font-mono uppercase tracking-wider text-sage-dim mb-3.5">
-        Suggested Questions
+      <p className="text-xs font-medium text-sage-dim mb-3">
+        Not sure what to ask? Try a beginner question:
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {SAMPLE_QUESTIONS.map((item) => (
@@ -54,10 +54,10 @@ export function SampleQuestions({ onSelect, disabled = false }: SampleQuestionsP
                        disabled:opacity-50 disabled:cursor-not-allowed flex items-start justify-between gap-3"
           >
             <div className="min-w-0">
-              <span className="inline-block text-[10px] font-mono uppercase tracking-wider text-sage-dim group-hover:text-olive-light mb-1 transition-colors">
+              <span className="inline-block text-[11px] font-medium text-olive-light mb-1 transition-colors">
                 {item.tag}
               </span>
-              <p className="text-xs sm:text-[13px] text-sage-support group-hover:text-sage-ink leading-snug transition-colors">
+              <p className="text-xs sm:text-sm text-sage-support group-hover:text-sage-ink leading-snug transition-colors">
                 {item.q}
               </p>
             </div>

@@ -2,10 +2,10 @@ import React from 'react';
 import type { RegulatorFilter } from '../../types/api';
 
 const OPTIONS: { value: RegulatorFilter; label: string }[] = [
-  { value: 'ALL', label: 'All Authorities' },
-  { value: 'RBI', label: 'RBI' },
-  { value: 'SEBI', label: 'SEBI' },
-  { value: 'IRDAI', label: 'IRDAI' },
+  { value: 'ALL', label: 'All Regulators' },
+  { value: 'RBI', label: 'RBI (Banking)' },
+  { value: 'SEBI', label: 'SEBI (Markets)' },
+  { value: 'IRDAI', label: 'IRDAI (Insurance)' },
 ];
 
 interface RegulatorSelectorProps {
@@ -16,10 +16,10 @@ interface RegulatorSelectorProps {
 export function RegulatorSelector({ value, onChange }: RegulatorSelectorProps) {
   return (
     <fieldset>
-      <legend className="sr-only">Filter by regulatory authority</legend>
+      <legend className="sr-only">Filter by financial regulator</legend>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-mono uppercase tracking-wider text-sage-dim mr-1">
-          Authority:
+        <span className="text-xs font-medium text-sage-dim mr-1">
+          Regulator:
         </span>
         {OPTIONS.map((opt) => {
           const isActive = value === opt.value;

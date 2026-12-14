@@ -2,7 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { AlertCircle, Copy, Check, Clock, KeyRound, RefreshCw } from 'lucide-react';
 import { ValidationBadge } from './ValidationBadge';
 import { CitationList } from './CitationList';
-import { deduplicateCitations, parseTagChunkIds } from './citationUtils';
+import {
+  deduplicateCitations,
+  filterAnswerGeneralWarnings,
+  isExampleHeading,
+  SUPPRESSED_INTRO_HEADINGS,
+} from './citationUtils';
+import { SafeMarkdown } from '../markdown/SafeMarkdown';
 import { categorizeError, summarizeErrorDetail } from './errorUtils';
 import type { AskResponse } from '../../types/api';
 
@@ -12,207 +18,6 @@ interface AnswerPanelProps {
   activeChunkId?: string | null;
   onRetry?: () => void;
   retrying?: boolean;
-}
-
-function formatInlineText(
-  text: string,
-  uniqueCitations: AskResponse['citations'],
-  onCitationClick?: (id: string) => void,
-  activeChunkId?: string | null,
-  keyPrefix = 'seg',
-): React.ReactNode[] {
-  // Split first on [Citation: ...] tags so citations remain interactive inside bold/italic/lists/headings
-  const CITATION_RE = /(\[Citation:\s*[^\]]+\])/gi;
-  const segments = text.split(CITATION_RE);
-
-  const indexMap = new Map<string, number>();
-  uniqueCitations.forEach((c, i) => {
-    indexMap.set(c.chunk_id.trim().toLowerCase(), i + 1);
-  });
-
-  const result: React.ReactNode[] = [];
-  segments.forEach((seg, segIdx) => {
-    if (!seg) return;
-    const citMatch = /^\[Citation:\s*([^\]]+)\]$/i.exec(seg);
-    if (citMatch) {
-      const chunkIds = parseTagChunkIds(citMatch[1]);
-      chunkIds.forEach((chunkId, idIdx) => {
-        const citNum = indexMap.get(chunkId.toLowerCase()) ?? '?';
-        const citation = uniqueCitations.find(
-          (c) => c.chunk_id.trim().toLowerCase() === chunkId.toLowerCase(),
-        );
-        const isWithdrawn = citation?.status === 'withdrawn';
-        const isActive = activeChunkId?.trim().toLowerCase() === chunkId.toLowerCase();
-
-        result.push(
-          <button
-            key={`${keyPrefix}-cit-${segIdx}-${idIdx}-${chunkId}`}
-            type="button"
-            onClick={() => onCitationClick?.(citation?.chunk_id ?? chunkId)}
-            className={`citation-tag ${isActive ? 'highlighted' : ''} ${
-              isWithdrawn ? 'withdrawn-cit' : ''
-            }`}
-            title={
-              isWithdrawn
-                ? `[${citNum}] Withdrawn regulation — historical reference only`
-                : `[${citNum}] Click to inspect supporting source`
-            }
-          >
-            [{citNum}]
-          </button>,
-        );
-      });
-      return;
-    }
-
-    // Format bold **...** and italic *...* inside plain text segment
-    const tokenRegex = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
-    const parts = seg.split(tokenRegex);
-    parts.forEach((part, pIdx) => {
-      if (!part) return;
-      const k = `${keyPrefix}-${segIdx}-${pIdx}`;
-      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-        result.push(
-          <strong key={k} className="font-semibold text-sage-ink">
-            {part.slice(2, -2)}
-          </strong>,
-        );
-      } else if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
-        result.push(
-          <em key={k} className="italic text-sage-support">
-            {part.slice(1, -1)}
-          </em>,
-        );
-      } else {
-        result.push(part);
-      }
-    });
-  });
-
-  return result;
-}
-
-/**
- * Render a single consolidated Markdown answer into structured headings,
- * numbered points, bullet lists, and paragraphs with interactive citations.
- */
-function renderStructuredAnswer(
-  answerText: string,
-  citations: AskResponse['citations'],
-  onCitationClick?: (id: string) => void,
-  activeChunkId?: string | null,
-): React.ReactNode[] {
-  const lines = answerText.replace(/\r\n/g, '\n').split('\n');
-  const blocks: React.ReactNode[] = [];
-  let paraBuffer: string[] = [];
-  let listItems: string[] = [];
-  let listKind: 'ol' | 'ul' | null = null;
-  let blockCounter = 0;
-
-  const flushParagraph = () => {
-    if (paraBuffer.length === 0) return;
-    const joined = paraBuffer.join(' ').trim();
-    if (joined) {
-      const id = blockCounter++;
-      blocks.push(
-        <p key={`p-${id}`} className="mb-3.5 leading-relaxed text-sage-body">
-          {formatInlineText(joined, citations, onCitationClick, activeChunkId, `p-${id}`)}
-        </p>,
-      );
-    }
-    paraBuffer = [];
-  };
-
-  const flushList = () => {
-    if (listItems.length === 0 || !listKind) return;
-    const id = blockCounter++;
-    const Tag = listKind === 'ol' ? 'ol' : 'ul';
-    const listClass =
-      listKind === 'ol'
-        ? 'list-decimal pl-6 space-y-2 my-3 text-sage-body'
-        : 'list-disc pl-6 space-y-1.5 my-3 text-sage-body';
-    blocks.push(
-      <Tag key={`list-${id}`} className={listClass}>
-        {listItems.map((itemText, idx) => (
-          <li key={`li-${id}-${idx}`} className="leading-relaxed pl-1">
-            {formatInlineText(
-              itemText,
-              citations,
-              onCitationClick,
-              activeChunkId,
-              `li-${id}-${idx}`,
-            )}
-          </li>
-        ))}
-      </Tag>,
-    );
-    listItems = [];
-    listKind = null;
-  };
-
-  for (const rawLine of lines) {
-    const trimmed = rawLine.trim();
-
-    if (!trimmed) {
-      flushParagraph();
-      flushList();
-      continue;
-    }
-
-    const headingMatch = /^(#{1,4})\s+(.+)$/.exec(trimmed);
-    if (headingMatch) {
-      flushParagraph();
-      flushList();
-      const level = headingMatch[1].length;
-      const headingContent = headingMatch[2].trim();
-      const id = blockCounter++;
-      const cls =
-        level <= 2
-          ? 'font-serif text-xl font-medium text-sage-ink mt-5 mb-2.5 first:mt-0'
-          : 'font-serif text-lg font-medium text-sage-ink mt-4 mb-2 first:mt-0';
-      blocks.push(
-        <h4 key={`h-${id}`} className={cls}>
-          {formatInlineText(headingContent, citations, onCitationClick, activeChunkId, `h-${id}`)}
-        </h4>,
-      );
-      continue;
-    }
-
-    const olMatch = /^\d+[.)]\s+(.+)$/.exec(trimmed);
-    if (olMatch) {
-      flushParagraph();
-      if (listKind !== 'ol') {
-        flushList();
-        listKind = 'ol';
-      }
-      listItems.push(olMatch[1]);
-      continue;
-    }
-
-    const ulMatch = /^[-*•]\s+(.+)$/.exec(trimmed);
-    if (ulMatch) {
-      flushParagraph();
-      if (listKind !== 'ul') {
-        flushList();
-        listKind = 'ul';
-      }
-      listItems.push(ulMatch[1]);
-      continue;
-    }
-
-    // Continuation of an open list item if indented
-    if (listKind && /^\s{2,}/.test(rawLine) && listItems.length > 0) {
-      listItems[listItems.length - 1] += ` ${trimmed}`;
-      continue;
-    }
-
-    flushList();
-    paraBuffer.push(trimmed);
-  }
-
-  flushParagraph();
-  flushList();
-  return blocks;
 }
 
 export function AnswerPanel({
@@ -239,10 +44,41 @@ export function AnswerPanel({
   const errorCategory = useMemo(() => (error ? categorizeError(error) : null), [error]);
   const uniqueCitations = useMemo(() => deduplicateCitations(citations), [citations]);
 
-  const renderedBlocks = useMemo(
-    () => renderStructuredAnswer(answer, uniqueCitations, onCitationClick, activeChunkId),
-    [answer, uniqueCitations, onCitationClick, activeChunkId],
-  );
+  const citationIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    uniqueCitations.forEach((c, i) => {
+      map.set(c.chunk_id.trim().toLowerCase(), i + 1);
+    });
+    return map;
+  }, [uniqueCitations]);
+
+  const renderRegulatoryCitation = (chunkId: string, key: string) => {
+    const lowerId = chunkId.trim().toLowerCase();
+    const citNum = citationIndexMap.get(lowerId) ?? '?';
+    const citation = uniqueCitations.find(
+      (c) => c.chunk_id.trim().toLowerCase() === lowerId,
+    );
+    const isWithdrawn = citation?.status === 'withdrawn';
+    const isActive = activeChunkId?.trim().toLowerCase() === lowerId;
+
+    return (
+      <button
+        key={key}
+        type="button"
+        onClick={() => onCitationClick?.(citation?.chunk_id ?? chunkId)}
+        className={`citation-tag ${isActive ? 'highlighted' : ''} ${
+          isWithdrawn ? 'withdrawn-cit' : ''
+        }`}
+        title={
+          isWithdrawn
+            ? `[${citNum}] Withdrawn regulation — historical reference only`
+            : `[${citNum}] Click to inspect supporting source`
+        }
+      >
+        [{citNum}]
+      </button>
+    );
+  };
 
   const handleCopyAnswer = () => {
     if (!answer) return;
@@ -261,8 +97,8 @@ export function AnswerPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-olive-light" />
-          <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-sage-ink">
-            REGULATORY ANSWER
+          <h3 className="font-serif text-lg sm:text-xl font-normal text-sage-ink">
+            Simple English Explanation
           </h3>
         </div>
 
@@ -299,21 +135,21 @@ export function AnswerPanel({
               <div>
                 <p className="text-sm font-serif font-semibold text-sage-ink">
                   {errorCategory === 'quota_exhausted'
-                    ? 'AI Answer Quota Temporarily Exhausted'
+                    ? 'AI Answer Limit Reached Temporarily'
                     : errorCategory === 'transient_availability'
-                    ? 'Answer Service Temporarily Unavailable'
+                    ? 'Answer Service Temporarily Busy'
                     : errorCategory === 'configuration'
-                    ? 'Answer Generation Configuration Required'
-                    : 'Unable to Prepare Synthesized Answer'}
+                    ? 'Answer Service Unavailable'
+                    : 'Could Not Prepare Answer'}
                 </p>
                 <p className="text-xs mt-1 leading-relaxed text-warning-text/90">
                   {errorCategory === 'quota_exhausted'
-                    ? 'Gemini answer generation is currently unavailable because the API quota or rate limit has been reached. Your retrieved regulatory passages remain below for review, and you can retry generation later without repeating search.'
+                    ? 'The AI explanation service has reached its temporary usage limit. The matching official pages are still shown below, and you can retry in a little while.'
                     : errorCategory === 'transient_availability'
-                    ? 'The Gemini answer service is temporarily unavailable due to high demand or a timeout (503/504). Your retrieved regulatory passages remain below for review, and you can retry generation without repeating search.'
+                    ? 'The AI explanation service is temporarily busy or took too long to respond. The matching official pages are still shown below, and you can retry now without searching again.'
                     : errorCategory === 'configuration'
-                    ? 'The answer service could not authenticate or access the configured language model. Your retrieved regulatory passages remain available below for direct review.'
-                    : 'A synthesized answer could not be generated right now. Your retrieved regulatory passages remain available below for direct review.'}
+                    ? 'The AI explanation service could not complete this request. You can still read the matching official pages below.'
+                    : 'A written summary could not be prepared right now. You can still read the matching official pages below.'}
                 </p>
                 <p className="text-[11px] font-mono text-warning-muted mt-2 break-words">
                   {summarizeErrorDetail(error)}
@@ -336,12 +172,17 @@ export function AnswerPanel({
         </div>
       )}
 
-      {/* General warnings (exclude redundant generation failure text if error banner is already shown) */}
-      {warnings.filter((w) => !error || !w.toLowerCase().includes('answer generation')).length > 0 && (
-        <div className="space-y-2">
-          {warnings
-            .filter((w) => !error || !w.toLowerCase().includes('answer generation'))
-            .map((w, i) => (
+      {/* General warnings (deduplicated; per-chunk withdrawn notices consolidated in ValidationBadge) */}
+      {(() => {
+        const showValidationBanner = Boolean(!error || answer || abstained);
+        const visibleWarnings = filterAnswerGeneralWarnings(warnings, {
+          error,
+          hasValidationBanner: showValidationBanner && Boolean(citation_validation),
+        });
+        if (visibleWarnings.length === 0) return null;
+        return (
+          <div className="space-y-2">
+            {visibleWarnings.map((w, i) => (
               <div
                 key={i}
                 className="flex items-start gap-2.5 bg-warning-bg/70 border border-warning-border p-3 rounded-md"
@@ -352,8 +193,9 @@ export function AnswerPanel({
                 <p className="text-xs text-warning-text/90 leading-relaxed">{w}</p>
               </div>
             ))}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {/* Source verification status */}
       {(!error || answer || abstained) && (
@@ -361,20 +203,38 @@ export function AnswerPanel({
           isFullyVerified={is_fully_verified}
           abstained={abstained}
           validation={citation_validation}
+          citations={uniqueCitations}
         />
       )}
 
       {/* Grounded Consolidated Answer */}
       {!abstained && answer && (
-        <div className="answer-prose bg-obsidian-soft/80 border border-charcoal-line rounded-md p-5 sm:p-6">
-          {renderedBlocks}
+        <div className="bg-obsidian-soft/80 border border-charcoal-line rounded-md p-5 sm:p-6">
+          <SafeMarkdown
+            content={answer}
+            suppressIntroHeadings={SUPPRESSED_INTRO_HEADINGS}
+            renderCitation={renderRegulatoryCitation}
+            isHighlightedHeading={isExampleHeading}
+            renderHeadingBadge={(headingText) =>
+              isExampleHeading(headingText) ? (
+                <span className="ml-2 inline-block align-middle text-[10px] font-sans font-normal px-2 py-0.5 rounded-full bg-olive-wash border border-olive/40 text-olive-light">
+                  Example only — not an official rule
+                </span>
+              ) : null
+            }
+          />
         </div>
       )}
 
-      {/* Abstention explanation */}
-      {abstained && abstention_reason && !answer && (
-        <div className="text-sm text-sage-support italic bg-obsidian-soft p-4 border border-charcoal-line rounded-md leading-relaxed">
-          {abstention_reason}
+      {/* Abstention message (show plain honest message clearly even when abstained) */}
+      {abstained && (
+        <div className="bg-obsidian-soft border border-charcoal-line rounded-md p-5 space-y-2">
+          <p className="text-sm sm:text-base text-sage-ink leading-relaxed">
+            {answer || 'I could not find enough information in the available official documents to answer this confidently.'}
+          </p>
+          {abstention_reason && (
+            <p className="text-xs text-sage-dim leading-relaxed">{abstention_reason}</p>
+          )}
         </div>
       )}
 
@@ -386,17 +246,17 @@ export function AnswerPanel({
       />
 
       {/* Simple User Disclaimer & Timing */}
-      <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-sage-dim">
-        <span>Synthesized solely from retrieved regulatory passages.</span>
+      <div className="pt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-sage-dim">
+        <span>Based only on official documents · Scroll below to read the original wording.</span>
         <div className="flex flex-wrap items-center gap-3">
           {(retrieval_time_ms != null || generation_time_ms != null) && (
             <span className="font-mono text-[10px] text-sage-dim">
-              {retrieval_time_ms != null && `Retrieved ${(retrieval_time_ms / 1000).toFixed(2)}s`}
+              {retrieval_time_ms != null && `Found ${(retrieval_time_ms / 1000).toFixed(2)}s`}
               {retrieval_time_ms != null && generation_time_ms != null && ' · '}
-              {generation_time_ms != null && `Synthesized ${(generation_time_ms / 1000).toFixed(2)}s`}
+              {generation_time_ms != null && `Explained ${(generation_time_ms / 1000).toFixed(2)}s`}
             </span>
           )}
-          <span>Always verify against official regulator publications.</span>
+          <span>Always check important decisions in the official document.</span>
         </div>
       </div>
     </div>

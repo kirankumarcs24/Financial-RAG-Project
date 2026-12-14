@@ -30,8 +30,8 @@ export const LIBRARY_DOCUMENTS: LibraryDocument[] = [
     referenceNumber: 'RBI/DOR/2025-26/169',
     pageCount: 101,
     summary:
-      'Active regulatory directions governing Know Your Customer (KYC) and Anti-Money Laundering obligations for commercial banks, including customer acceptance, due diligence, beneficial ownership verification, and record maintenance.',
-    sampleQuestion: 'What are the customer due diligence requirements under RBI KYC directions 2025?',
+      'Active rules from the Reserve Bank of India explaining bank Know Your Customer (KYC) duties, including verifying customer identity, checking beneficial owners, and keeping records.',
+    sampleQuestion: 'What documents does a bank need to verify my identity (KYC)?',
   },
   {
     id: 'sebi_lodr_master_circular_2024',
@@ -45,8 +45,8 @@ export const LIBRARY_DOCUMENTS: LibraryDocument[] = [
     referenceNumber: 'SEBI/HO/CFD/PoD2/CIR/P/0155',
     pageCount: 261,
     summary:
-      'Consolidated compliance circular setting out governance, board composition, audit committee, related-party transaction, and periodic disclosure rules for listed companies.',
-    sampleQuestion: 'What are the disclosure requirements under SEBI LODR regulations?',
+      'Active SEBI rules for companies listed on Indian stock exchanges, covering board governance, audit committees, related-party transactions, and regular investor disclosures.',
+    sampleQuestion: 'What important updates must listed companies share with investors?',
   },
   {
     id: 'irdai_pphi_2024',
@@ -60,8 +60,8 @@ export const LIBRARY_DOCUMENTS: LibraryDocument[] = [
     referenceNumber: 'F. No. IRDAI/Reg/11/205/2024',
     pageCount: 32,
     summary:
-      'Regulations establishing policyholder protections across life, health, and general insurance — covering policy issuance transparency, claim settlement timelines, free-look provisions, and grievance redressal.',
-    sampleQuestion: 'What are the key obligations of insurers under IRDAI policyholder protection regulations?',
+      'Active IRDAI rules protecting insurance buyers across life, health, and general policies — covering clear policy terms, claim settlement timelines, free-look cancellations, and complaint handling.',
+    sampleQuestion: 'What protections do insurance customers have when making a claim?',
   },
   {
     id: 'rbi_kyc_md_2016_withdrawn',
@@ -74,8 +74,8 @@ export const LIBRARY_DOCUMENTS: LibraryDocument[] = [
     referenceNumber: 'RBI/DBR/2015-16/18',
     pageCount: 107,
     summary:
-      'Superseded 2016 KYC Master Direction. This instrument has been formally withdrawn and replaced by the 2025 RBI KYC Directions; retained solely for historical comparison and never treated as current law.',
-    sampleQuestion: 'What simplified KYC procedures applied under the withdrawn 2016 RBI KYC Master Direction?',
+      'Old 2016 KYC rules that have been officially replaced by the 2025 RBI KYC Directions. Kept only so you can compare past rules with today’s rules — never treated as active law.',
+    sampleQuestion: 'What simplified KYC checks existed under the replaced 2016 RBI KYC rules?',
   },
 ];
 
@@ -101,13 +101,13 @@ export function RegulatoryLibrarySection({ onQueryDocument }: RegulatoryLibraryS
         {/* Header & Authority Filter */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
           <div className="max-w-2xl">
-            <p className="section-kicker mb-2.5">Official Knowledge Base</p>
+            <p className="section-kicker mb-2.5">Official Sources</p>
             <h2 className="font-serif text-3xl sm:text-4xl font-normal text-sage-ink tracking-tight mb-3">
-              The Regulatory Library
+              Regulatory Library
             </h2>
             <p className="text-sm sm:text-base text-sage-support leading-relaxed">
-              Every answer produced by ReguLens draws strictly from the official regulatory documents below.
-              Relevant passages are retrieved selectively for each question — no single document applies to every query.
+              Every regulatory answer comes only from the four official RBI, SEBI, and IRDAI documents
+              below. Each question pulls the most relevant pages rather than summarizing an entire PDF.
             </p>
           </div>
 
@@ -214,7 +214,7 @@ export function RegulatoryLibrarySection({ onQueryDocument }: RegulatoryLibraryS
                           : 'border-charcoal-line text-sage-support hover:border-olive hover:text-olive-light hover:bg-charcoal-elevated'
                       }`}
                     >
-                      <span>{isWithdrawn ? 'Compare Historical' : 'Query Document'}</span>
+                      <span>{isWithdrawn ? 'Compare Past Rules' : 'Ask About This'}</span>
                       <ArrowUpRight className="h-3.5 w-3.5" />
                     </button>
                   </div>

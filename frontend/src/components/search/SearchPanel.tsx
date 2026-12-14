@@ -25,7 +25,7 @@ export function SearchPanel({
   onIncludeWithdrawnChange,
   onSubmit,
   loading,
-  loadingLabel = 'Searching…',
+  loadingLabel = 'Searching rules…',
 }: SearchPanelProps) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,10 +38,15 @@ export function SearchPanel({
       onSubmit={handleSubmit}
       className="surface-panel p-5 sm:p-6 md:p-7 transition-colors"
     >
-      <div className="flex flex-col gap-5">
-        <label htmlFor="regulatory-question" className="sr-only">
-          Ask a question about Indian financial regulations
-        </label>
+      <div className="flex flex-col gap-4">
+        <div className="space-y-1">
+          <label htmlFor="regulatory-question" className="block text-sm font-medium text-sage-ink">
+            Ask in your own words
+          </label>
+          <p className="text-xs text-sage-dim">
+            You do not need legal terms, circular numbers, or exact document titles.
+          </p>
+        </div>
 
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
           <div className="flex-1 relative">
@@ -49,7 +54,7 @@ export function SearchPanel({
               id="regulatory-question"
               value={question}
               onChange={(e) => onQuestionChange(e.target.value)}
-              placeholder="Ask a question about RBI, SEBI, or IRDAI regulations (e.g., Customer Due Diligence obligations, LODR disclosures, or insurer claim timelines)..."
+              placeholder="For example: What documents does a bank need to verify my identity?"
               rows={2}
               aria-required="true"
               onKeyDown={(e) => {
@@ -77,26 +82,31 @@ export function SearchPanel({
             ) : (
               <>
                 <Search className="h-4 w-4" strokeWidth={2} />
-                <span>Submit Query</span>
+                <span>Get Answer</span>
               </>
             )}
           </button>
         </div>
 
-        {/* Controls row: Regulator selector + Historical toggle */}
-        <div className="pt-2 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        {/* Controls row: Regulator selector + Plain-language Historical toggle */}
+        <div className="pt-2 flex flex-col gap-3">
           <RegulatorSelector value={regulator} onChange={onRegulatorChange} />
 
-          <label className="inline-flex items-center gap-2.5 cursor-pointer group select-none">
+          <label className="inline-flex items-start gap-2.5 cursor-pointer group select-none">
             <input
               type="checkbox"
               checked={includeWithdrawn}
               onChange={(e) => onIncludeWithdrawnChange(e.target.checked)}
-              className="h-4 w-4 rounded-sm border-charcoal-line bg-obsidian accent-[#858D54] cursor-pointer"
+              className="mt-0.5 h-4 w-4 rounded-sm border-charcoal-line bg-obsidian accent-[#858D54] cursor-pointer shrink-0"
             />
-            <span className="inline-flex items-center gap-1.5 text-xs text-sage-dim group-hover:text-sage-support transition-colors">
-              <History className="h-3.5 w-3.5 text-sage-dim group-hover:text-olive-light transition-colors" strokeWidth={1.5} />
-              Include withdrawn regulations (2016 RBI KYC) for historical comparison
+            <span className="text-xs text-sage-dim group-hover:text-sage-support transition-colors leading-relaxed">
+              <span className="inline-flex items-center gap-1.5 font-medium text-sage-support">
+                <History className="h-3.5 w-3.5 text-olive-light shrink-0" strokeWidth={1.5} />
+                Also search old, replaced rules (like the 2016 RBI KYC rules) for comparison
+              </span>
+              <span className="block text-[11px] text-sage-dim mt-0.5">
+                Leave this unchecked to see only active rules that apply today.
+              </span>
             </span>
           </label>
         </div>

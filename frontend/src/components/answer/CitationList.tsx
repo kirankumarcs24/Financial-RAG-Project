@@ -17,11 +17,11 @@ export function CitationList({ citations, onCitationClick, activeChunkId }: Cita
   return (
     <div className="mt-5 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
-        <h4 className="text-xs font-mono font-semibold text-sage-support uppercase tracking-wider">
-          Citations &amp; Document References ({uniqueCitations.length})
+        <h4 className="text-sm font-medium text-sage-ink">
+          Official Sources &amp; Page References ({uniqueCitations.length})
         </h4>
-        <span className="text-[11px] text-sage-dim">
-          Select a reference to highlight its source passage
+        <span className="text-xs text-sage-dim">
+          Click any source to expand its original wording below
         </span>
       </div>
 
@@ -68,7 +68,7 @@ export function CitationList({ citations, onCitationClick, activeChunkId }: Cita
                         {cit.title}
                         {isWithdrawn && (
                           <span className="ml-2 inline-block text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-sm bg-obsidian border border-warning-border text-warning-text">
-                            Withdrawn — Historical Reference
+                            Replaced Rule (Historical)
                           </span>
                         )}
                       </p>
@@ -102,17 +102,17 @@ export function CitationList({ citations, onCitationClick, activeChunkId }: Cita
                       {isWithdrawn ? (
                         <span className="inline-flex items-center gap-1 text-warning-text">
                           <FileWarning className="h-3 w-3" strokeWidth={1.75} />
-                          Superseded directive — not active regulation
+                          Replaced rule — no longer active today
                         </span>
                       ) : cit.is_valid ? (
                         <span className="inline-flex items-center gap-1 text-olive-light">
                           <ShieldCheck className="h-3 w-3" strokeWidth={1.75} />
-                          Source verified
+                          Active rule · Source verified
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-warning-text">
                           <FileWarning className="h-3 w-3" strokeWidth={1.75} />
-                          Source verification incomplete
+                          Check original wording below
                         </span>
                       )}
                     </div>

@@ -468,7 +468,8 @@ class RegulatoryGenerator:
 
         def make_call_config() -> types.GenerateContentConfig:
             remaining = self.total_timeout_seconds - (time.monotonic() - start_time)
-            call_timeout_ms = max(2000, int(min(self.timeout_seconds, max(2.0, remaining)) * 1000))
+            # Google GenAI rejects any deadline shorter than 10s with 400 INVALID_ARGUMENT
+            call_timeout_ms = max(10_000, int(min(self.timeout_seconds, max(10.0, remaining)) * 1000))
             return types.GenerateContentConfig(
                 system_instruction=REGULATORY_SYSTEM_INSTRUCTION,
                 temperature=0.0,
@@ -483,9 +484,9 @@ class RegulatoryGenerator:
 
         for attempt in range(total_attempts):
             remaining_before_call = self.total_timeout_seconds - (time.monotonic() - start_time)
-            if attempt > 0 and remaining_before_call < 2.0:
+            if attempt > 0 and remaining_before_call < 10.0:
                 logger.warning(
-                    "Stopping retries before attempt %d/%d due to exhausted total timeout budget (%.1fs)",
+                    "Stopping retries before attempt %d/%d due to remaining budget < 10s (total=%.1fs)",
                     attempt + 1,
                     total_attempts,
                     self.total_timeout_seconds,
@@ -514,7 +515,7 @@ class RegulatoryGenerator:
                 sanitized_msg = sanitize_error_message(str(exc), self.api_key)
                 remaining_budget = self.total_timeout_seconds - (time.monotonic() - start_time)
 
-                if is_transient and attempt < self.max_retries and remaining_budget > 3.0:
+                if is_transient and attempt < self.max_retries and remaining_budget > 10.5:
                     suggested_hint = extract_retry_delay_seconds(exc)
                     if suggested_hint is not None and suggested_hint > 60.0:
                         logger.warning(
@@ -524,9 +525,9 @@ class RegulatoryGenerator:
                         )
                         break
                     delay = self._compute_retry_delay(attempt, exc, remaining_budget)
-                    if remaining_budget - delay < 2.0:
+                    if remaining_budget - delay < 10.0:
                         logger.warning(
-                            "Remaining timeout budget (%.2fs) insufficient for backoff+retry; stopping retries.",
+                            "Remaining timeout budget (%.2fs) insufficient for >=10s Gemini deadline; stopping retries.",
                             remaining_budget,
                         )
                         break
@@ -570,9 +571,9 @@ class RegulatoryGenerator:
         if last_exc is not None and is_transient_error(last_exc) and self.fallback_models:
             for fb_model in self.fallback_models:
                 remaining_for_fb = self.total_timeout_seconds - (time.monotonic() - start_time)
-                if remaining_for_fb < 3.0:
+                if remaining_for_fb < 10.0:
                     logger.warning(
-                        "Skipping fallback Gemini model '%s' (remaining budget %.2fs < 3.0s).",
+                        "Skipping fallback Gemini model '%s' (remaining budget %.2fs < 10.0s minimum API deadline).",
                         fb_model,
                         remaining_for_fb,
                     )
@@ -649,8 +650,10 @@ class RegulatoryGenerator:
 
         # 4. Check for model abstention
         standard_abstention = settings.insufficient_evidence_message.strip()
+        legacy_abstention = "i could not find sufficient information in the available regulatory documents"
         if (
             standard_abstention.lower() in raw_answer.lower()
+            or legacy_abstention in raw_answer.lower()
             or raw_answer == standard_abstention
             or not raw_answer
         ):

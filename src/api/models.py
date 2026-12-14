@@ -44,6 +44,14 @@ class AskRequest(BaseModel):
         le=25,
         description="Number of evidence chunks to retrieve (1–25).",
     )
+    use_multi_query: bool = Field(
+        default=True,
+        description="Whether to use RAG-Fusion multi-query retrieval (falls back safely to single query).",
+    )
+    rerank: bool = Field(
+        default=False,
+        description="Whether to apply optional cross-encoder reranking after RRF fusion.",
+    )
 
     @field_validator("question")
     @classmethod
@@ -116,6 +124,14 @@ class AskResponse(BaseModel):
     retrieval_time_ms: Optional[float] = None
     generation_time_ms: Optional[float] = None
     retry_attempts: int = 0
+    generated_queries: List[str] = Field(
+        default_factory=list,
+        description="Queries executed during retrieval (original question first, followed by variants).",
+    )
+    multi_query_fallback: bool = Field(
+        default=False,
+        description="True when multi-query expansion fell back to single-query retrieval.",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -174,6 +190,14 @@ class RetrieveRequest(BaseModel):
         le=25,
         description="Number of evidence chunks to return (1–25).",
     )
+    use_multi_query: bool = Field(
+        default=True,
+        description="Whether to use RAG-Fusion multi-query retrieval (falls back safely to single query).",
+    )
+    rerank: bool = Field(
+        default=False,
+        description="Whether to apply optional cross-encoder reranking after RRF fusion.",
+    )
 
     @field_validator("question")
     @classmethod
@@ -231,6 +255,14 @@ class RetrieveResponse(BaseModel):
     total_retrieved: int
     chunks: List[ChunkMetadata]
     retrieval_time_ms: Optional[float] = None
+    generated_queries: List[str] = Field(
+        default_factory=list,
+        description="Queries executed during retrieval (original question first, followed by variants).",
+    )
+    multi_query_fallback: bool = Field(
+        default=False,
+        description="True when multi-query expansion fell back to single-query retrieval.",
+    )
 
 
 # ---------------------------------------------------------------------------
