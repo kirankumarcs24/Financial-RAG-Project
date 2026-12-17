@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildCompanyAnalyzePayload,
   buildCompanyAskPayload,
+  categorizeCompanyAiError,
   describeYearOverYearChange,
   formatFriendlyAiNotice,
   formatMetricValue,
@@ -14,6 +15,13 @@ import {
   stepCitedPage,
   validateAnalyzeYearRange,
 } from './companyUtils.ts';
+import {
+  buildFinancialPositionData,
+  buildMissingInfoItems,
+  buildProfitabilityPerformanceData,
+  buildSalesAndEarningsData,
+  buildStructuredRiskItems,
+} from './companySummaryUtils.ts';
 import { readApiError, resolveApiBase } from '../../api/apiConfig.ts';
 
 test('formatMetricValue displays missing numbers honestly as Not reported', () => {
@@ -211,4 +219,214 @@ test('normalizeCitedPageBounds and stepCitedPage strictly constrain navigation i
   assert.equal(stepCitedPage(22, 1, 22, 30), 23);
   assert.equal(stepCitedPage(30, 1, 22, 30), 30);
   assert.equal(stepCitedPage(42, 1, 42, 42), 42);
+});
+
+test('categorizeCompanyAiError distinguishes 429 quota, 503 busy, and 504 timeout and sets retryability', () => {
+  const q429 = categorizeCompanyAiError(
+    '[429 QUOTA_EXHAUSTED] Gemini requests are temporarily paused during quota cooldown (~120s remaining).',
+  );
+  assert.equal(q429.category, 'quota_exhausted');
+  assert.equal(q429.retryable, false);
+  assert.match(q429.headline, /Limit Reached/i);
+
+  const s503 = categorizeCompanyAiError('gemini-3.5-flash: [503 SERVICE_UNAVAILABLE] High demand');
+  assert.equal(s503.category, 'service_unavailable');
+  assert.equal(s503.retryable, true);
+  assert.match(s503.headline, /Temporarily Unavailable/i);
+
+  const t504 = categorizeCompanyAiError('gemini-3.5-flash: [504 TIMEOUT] Deadline expired');
+  assert.equal(t504.category, 'timeout');
+  assert.equal(t504.retryable, true);
+  assert.match(t504.headline, /Timed Out/i);
+});
+
+test('companySummaryUtils builds structured cards for industrial, banking, and profile-only companies', () => {
+  const baseProfile = {
+    symbol: 'INFY',
+    name: 'Infosys Limited',
+    sector: 'IT',
+    industry: 'IT Services',
+    headquarters: 'Bengaluru',
+    overview: 'Global IT company.',
+    source_name: 'Infosys IR',
+    document_reference: 'INFY-Profile',
+  };
+
+  const infyReport: any = {
+    symbol: 'INFY',
+    company_name: 'Infosys Limited',
+    profile: baseProfile,
+    statement_type: 'consolidated',
+    fiscal_years_requested: null,
+    fiscal_years_analyzed: ['FY2024', 'FY2025'],
+    verified_financial_facts: [
+      {
+        symbol: 'INFY',
+        company_name: 'Infosys Limited',
+        fiscal_year: 'FY2024',
+        reporting_period: 'Year ended March 31, 2024',
+        statement_type: 'consolidated',
+        currency_unit: 'INR_CRORE',
+        revenue: 153670,
+        operating_profit: 31747,
+        net_profit: 26248,
+      },
+      {
+        symbol: 'INFY',
+        company_name: 'Infosys Limited',
+        fiscal_year: 'FY2025',
+        reporting_period: 'Year ended March 31, 2025',
+        statement_type: 'consolidated',
+        currency_unit: 'INR_CRORE',
+        revenue: 162990,
+        operating_profit: 34424,
+        net_profit: 26713,
+        total_debt: 0,
+        operating_cash_flow: 35694,
+        capex: 2237,
+      },
+    ],
+    calculated_metrics: {
+      symbol: 'INFY',
+      years_covered: ['FY2024', 'FY2025'],
+      latest_fiscal_year: 'FY2025',
+      revenue_cagr_pct: 6.1,
+      yearly_ratios: [
+        { symbol: 'INFY', fiscal_year: 'FY2024', is_banking_entity: false },
+        {
+          symbol: 'INFY',
+          fiscal_year: 'FY2025',
+          is_banking_entity: false,
+          operating_margin_pct: 21.1,
+          net_profit_margin_pct: 16.4,
+          return_on_equity_pct: 27.8,
+          free_cash_flow: 33457,
+          cfo_to_pat_ratio: 1.34,
+          debt_to_equity: 0,
+          interest_coverage: 82.7,
+          current_ratio: 2.1,
+        },
+      ],
+      data_provenance_notes: ['FY2025 Annual Report'],
+    },
+    retrieved_evidence: [
+      {
+        chunk_id: 'infy_r1',
+        doc_id: 'INFY_AR',
+        symbol: 'INFY',
+        company_name: 'Infosys Limited',
+        title: 'Infosys Integrated Annual Report 2024-25',
+        doc_type: 'Annual Report',
+        fiscal_year: 'FY2025',
+        section_path: 'Risk Management > Cybersecurity',
+        page_start: 122,
+        page_end: 124,
+        text: 'Cybersecurity threats continue to evolve rapidly across global client networks. Infosys maintains dedicated security controls.',
+        kv_evidence: [],
+        er_evidence: [],
+        source_name: 'Infosys IR',
+        document_reference: 'INFY-AR',
+        rrf_score: 0.03,
+        final_score: 0.9,
+      },
+    ],
+    missing_data_warnings: [],
+    source_limitations: ['Information not found in the reviewed reports has not been estimated.'],
+  };
+
+  const sales = buildSalesAndEarningsData(infyReport);
+  assert.deepEqual(sales.cards.map((c) => c.label), ['Revenue', 'Operating Profit', 'Net Profit']);
+  assert.equal(sales.cards[0].value, '₹ 1,62,990');
+  assert.ok(sales.comparisons.some((line) => /Revenue increased by 6.1%/.test(line)));
+
+  const prof = buildProfitabilityPerformanceData(infyReport);
+  assert.deepEqual(prof.cards.map((c) => c.label), [
+    'Operating Margin',
+    'Net Profit Margin',
+    'Return on Equity',
+    'Operating Cash Flow',
+    'Free Cash Flow',
+  ]);
+  assert.match(prof.takeaway ?? '', /backed by real cash inflow/);
+
+  const pos = buildFinancialPositionData(infyReport);
+  assert.deepEqual(pos.cards.map((c) => c.label), [
+    'Total Debt',
+    'Debt-to-Equity Ratio',
+    'Interest Coverage',
+    'Current Ratio',
+  ]);
+
+  const risks = buildStructuredRiskItems(infyReport.retrieved_evidence);
+  assert.equal(risks.length, 1);
+  assert.equal(risks[0].heading, 'Cybersecurity');
+  assert.equal(risks[0].pageLabel, 'Pages 122–124');
+
+  // Banking report (HDFCBANK) uses banking indicators instead of Debt-to-Equity / Current Ratio
+  const bankReport: any = {
+    ...infyReport,
+    symbol: 'HDFCBANK',
+    company_name: 'HDFC Bank Limited',
+    verified_financial_facts: [
+      {
+        symbol: 'HDFCBANK',
+        fiscal_year: 'FY2025',
+        statement_type: 'consolidated',
+        currency_unit: 'INR_CRORE',
+        net_interest_income: 152473,
+        net_profit: 70792,
+        total_deposits: 2710898,
+        total_advances: 2724938,
+        total_assets: 4392417,
+        capital_adequacy_ratio_pct: 19.6,
+        gross_npa_pct: null,
+        net_npa_pct: null,
+      },
+    ],
+    calculated_metrics: {
+      symbol: 'HDFCBANK',
+      years_covered: ['FY2025'],
+      latest_fiscal_year: 'FY2025',
+      yearly_ratios: [
+        {
+          symbol: 'HDFCBANK',
+          fiscal_year: 'FY2025',
+          is_banking_entity: true,
+          roa_pct: 1.61,
+          return_on_equity_pct: 13.7,
+          nii_to_assets_pct: 3.47,
+          loan_to_deposit_ratio_pct: 100.5,
+          reported_car_pct: 19.6,
+          reported_gross_npa_pct: null,
+          reported_net_npa_pct: null,
+        },
+      ],
+      data_provenance_notes: [],
+    },
+  };
+
+  const bankPos = buildFinancialPositionData(bankReport);
+  assert.equal(bankPos.isBank, true);
+  assert.deepEqual(bankPos.cards.map((c) => c.label), [
+    'Capital Adequacy (CAR)',
+    'Total Advances (Loans)',
+    'Gross NPA',
+    'Net NPA',
+  ]);
+  assert.equal(bankPos.cards[2].isMissing, true);
+  assert.equal(bankPos.cards[2].explanation, 'This figure was not reported in the reviewed annual report.');
+
+  // Empty / profile-only report (WIPRO) handles missing state honestly without inventing values
+  const wiproReport: any = {
+    ...infyReport,
+    symbol: 'WIPRO',
+    company_name: 'Wipro Limited',
+    verified_financial_facts: [],
+    calculated_metrics: { symbol: 'WIPRO', years_covered: [], yearly_ratios: [], data_provenance_notes: [] },
+    retrieved_evidence: [],
+    missing_data_warnings: ['No verified financial statements are available for this company and period yet.'],
+  };
+  assert.match(buildSalesAndEarningsData(wiproReport).emptyMessage ?? '', /No verified financial statements/);
+  assert.equal(buildStructuredRiskItems(wiproReport.retrieved_evidence).length, 0);
+  assert.match(buildMissingInfoItems(wiproReport).items[0], /not loaded/i);
 });

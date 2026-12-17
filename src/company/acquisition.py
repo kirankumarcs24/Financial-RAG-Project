@@ -356,6 +356,8 @@ def ingest_company_pdf_idempotently(
     chunk_size: int = 480,
     chunk_overlap: int = 60,
     embed_max_tokens: int = 360,
+    skip_decorative: bool = False,
+    priority_dense_only: bool = False,
 ) -> Dict[str, Any]:
     """Ingest and index a local company PDF idempotently, resuming partial page progress."""
     path_obj = Path(pdf_path)
@@ -448,6 +450,8 @@ def ingest_company_pdf_idempotently(
         chunk_size=chunk_size,
         chunk_overlap=chunk_overlap,
         embed_max_tokens=embed_max_tokens,
+        skip_decorative=skip_decorative,
+        priority_dense_only=priority_dense_only,
     )
 
     # Deduplicate newly extracted chunks cleanly by chunk_id
@@ -464,11 +468,40 @@ def ingest_company_pdf_idempotently(
         merged_by_id[ch.chunk_id] = ch
     merged_chunks = list(merged_by_id.values())
 
-    note = (
+    bm25_pages_set = set()
+    dense_pages_set = set()
+    for ch in merged_chunks:
+        if ch.is_parent:
+            continue
+        p_rng = range(max(1, ch.page_start), max(ch.page_start, ch.page_end) + 1)
+        bm25_pages_set.update(p_rng)
+        if not bool((ch.metadata or {}).get("skip_dense")):
+            dense_pages_set.update(p_rng)
+
+    bm25_pages_cnt = len(bm25_pages_set)
+    dense_pages_cnt = len(dense_pages_set)
+    if target_end_page < pdf_total_pages:
+        cov_type = "partial"
+    elif (skip_decorative or priority_dense_only) and (
+        dense_pages_cnt < pdf_total_pages or bm25_pages_cnt < pdf_total_pages
+    ):
+        cov_type = "selective_priority" if dense_pages_cnt > 0 else "bm25_only"
+    else:
+        cov_type = "full"
+
+    base_note = (
         f"Processed {target_end_page} of {pdf_total_pages} pages."
         if resume_start_page == 1
         else f"Processed {target_end_page} of {pdf_total_pages} pages (resumed pages {resume_start_page}-{target_end_page})."
     )
+    if cov_type != "full":
+        note = (
+            f"{base_note} Indexed {bm25_pages_cnt} substantive pages in keyword search and "
+            f"{dense_pages_cnt} priority business/risk/financial pages in semantic search."
+        )
+    else:
+        note = base_note
+
     enriched_doc = doc_rec.model_copy(
         update={
             "publication_date": publication_date,
@@ -476,6 +509,9 @@ def ingest_company_pdf_idempotently(
             "ingestion_status": "downloaded_and_indexed",
             "file_sha256": sha,
             "page_count": pdf_total_pages,
+            "bm25_pages_indexed": bm25_pages_cnt,
+            "dense_pages_indexed": dense_pages_cnt,
+            "coverage_type": cov_type,
             "download_note": note,
         }
     )
@@ -487,6 +523,29 @@ def ingest_company_pdf_idempotently(
 
     # Index newly added chunks incrementally (BM25 merges by chunk_id; Qdrant resume + SHA-256 cache skip recomputation)
     idx_stats = rag.index_chunks(unique_new_chunks, persist_bm25=True)
+    if cov_type == "selective_priority" and not idx_stats.get("dense_indexed") and dense_pages_cnt > 0:
+        # Check if dense indexing actually failed (e.g. lock/offline); reflect bm25_only honestly if so
+        if idx_stats.get("dense_error"):
+            enriched_doc = enriched_doc.model_copy(
+                update={
+                    "dense_pages_indexed": 0,
+                    "coverage_type": "bm25_only",
+                    "download_note": f"{base_note} Indexed {bm25_pages_cnt} pages in keyword search (semantic search pending).",
+                }
+            )
+            if db.get_company(norm_sym) is not None:
+                db.upsert_document(enriched_doc)
+    elif cov_type == "full" and idx_stats.get("dense_error"):
+        enriched_doc = enriched_doc.model_copy(
+            update={
+                "bm25_pages_indexed": bm25_pages_cnt,
+                "dense_pages_indexed": 0,
+                "coverage_type": "bm25_only",
+                "download_note": f"{base_note} Indexed {bm25_pages_cnt} pages in keyword search (semantic search pending).",
+            }
+        )
+        if db.get_company(norm_sym) is not None:
+            db.upsert_document(enriched_doc)
     return {
         "success": True,
         "resumed": resume_start_page > 1,

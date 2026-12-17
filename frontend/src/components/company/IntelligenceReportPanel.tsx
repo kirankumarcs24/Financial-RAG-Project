@@ -14,11 +14,18 @@ import { analyzeCompany } from '../../api/companyClient';
 import type { CompanyIntelligenceReport } from '../../types/company';
 import {
   buildCompanyAnalyzePayload,
-  formatFriendlyAiNotice,
   formatStatementBasisLabel,
-  humanizeFinancialText,
   validateAnalyzeYearRange,
 } from './companyUtils';
+import {
+  buildFinancialPositionData,
+  buildMissingInfoItems,
+  buildProfitabilityPerformanceData,
+  buildSalesAndEarningsData,
+  buildStructuredRiskItems,
+} from './companySummaryUtils';
+import { CompanyAiNotice } from './CompanyAiNotice';
+import { CompanyMetricCard } from './CompanyMetricCard';
 import { CompanyProse } from './CompanyProse';
 import { CompanySourceCard } from './CompanySourceCard';
 import { Spinner } from '../ui/Spinner';
@@ -28,6 +35,7 @@ interface IntelligenceReportPanelProps {
   companyName: string;
   statementType: 'consolidated' | 'standalone';
   hasSummaryData?: boolean;
+  initialReport?: CompanyIntelligenceReport | null;
 }
 
 function AiNoteBox({
@@ -67,19 +75,21 @@ export function IntelligenceReportPanel({
   companyName,
   statementType,
   hasSummaryData = true,
+  initialReport = null,
 }: IntelligenceReportPanelProps) {
   const [startYear, setStartYear] = useState('');
   const [endYear, setEndYear] = useState('');
   const [focusQuestion, setFocusQuestion] = useState('');
   const [includeAiSummary, setIncludeAiSummary] = useState(true);
   const [showOptions, setShowOptions] = useState(false);
+  const [showDetailedFinancials, setShowDetailedFinancials] = useState(false);
   const [showMissingDetails, setShowMissingDetails] = useState(false);
   const [expandedEvidenceIds, setExpandedEvidenceIds] = useState<Record<string, boolean>>({});
   const [highlightedChunkId, setHighlightedChunkId] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [report, setReport] = useState<CompanyIntelligenceReport | null>(null);
+  const [report, setReport] = useState<CompanyIntelligenceReport | null>(initialReport);
 
   const toggleEvidenceSource = (chunkId: string) => {
     setExpandedEvidenceIds((prev) => ({ ...prev, [chunkId]: !prev[chunkId] }));
@@ -94,8 +104,7 @@ export function IntelligenceReportPanel({
     }
   };
 
-  const handleGenerate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const runAnalysis = async () => {
     const validated = validateAnalyzeYearRange(startYear, endYear);
     if (validated.error) {
       setError(validated.error);
@@ -125,6 +134,11 @@ export function IntelligenceReportPanel({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleGenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runAnalysis();
   };
 
   // Build unique official report references combining verified citations, retrieved passages, and statement sources
@@ -171,10 +185,9 @@ export function IntelligenceReportPanel({
     <section
       id="company-summary"
       aria-labelledby="company-report-heading"
-      className="surface-panel p-6 sm:p-8 space-y-6 scroll-mt-[88px]"
+      className="surface-panel p-4 sm:p-8 space-y-6 scroll-mt-[88px] min-w-0"
     >
       <div className="space-y-1.5">
-        <p className="text-xs font-medium text-olive-light">Step 5 · Company Summary</p>
         <h2
           id="company-report-heading"
           className="font-serif text-2xl sm:text-[1.65rem] font-normal text-sage-ink"
@@ -301,7 +314,7 @@ export function IntelligenceReportPanel({
       )}
 
       {report && (
-        <div className="space-y-4 pt-2 border-t border-[#262B21]">
+        <div className="space-y-4 pt-2 border-t border-[#262B21] min-w-0">
           {/* Header Meta Line */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-sage-dim">
             <span className="inline-flex items-center gap-1.5 text-olive-light font-medium">
@@ -320,14 +333,16 @@ export function IntelligenceReportPanel({
           </div>
 
           {report.error && (
-            <div className="rounded-xl bg-warning-bg border border-warning-border px-4 py-3 text-xs text-warning-text flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>{formatFriendlyAiNotice(report.error)}</span>
-            </div>
+            <CompanyAiNotice
+              error={report.error}
+              onRetry={() => void runAnalysis()}
+              retrying={loading}
+              retryLabel="Retry Summary"
+            />
           )}
 
-          {/* Optional AI Plain-English Overview Banner (Clearly marked as AI commentary) */}
-          {report.ai_generated_summary && (
+          {/* Optional AI Plain-English Overview Banner (Only rendered when Gemini actually succeeded) */}
+          {report.ai_available && report.ai_generated_summary && (
             <div className="rounded-xl bg-[#141710] border border-olive/35 p-5 sm:p-6 space-y-3">
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-olive-light">
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
@@ -343,13 +358,13 @@ export function IntelligenceReportPanel({
           )}
 
           {/* 1. What the company does */}
-          <article className="rounded-xl bg-obsidian border border-[#242820] p-5 space-y-2">
+          <article className="rounded-xl bg-obsidian border border-[#242820] p-4 sm:p-5 space-y-2.5 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-serif text-lg text-sage-ink flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-olive-light" aria-hidden="true" />
-                1. What the company does
+                What the company does
               </h3>
-              <span className="text-[11px] text-sage-dim">Company profile</span>
+              <span className="text-[11px] text-sage-dim">Company overview</span>
             </div>
             <p className="text-sm text-sage-body leading-relaxed">{report.profile.overview}</p>
             <p className="text-xs text-sage-dim">
@@ -359,167 +374,320 @@ export function IntelligenceReportPanel({
             </p>
           </article>
 
-          {/* 2. Its sales and earnings */}
-          <article className="rounded-xl bg-obsidian border border-[#242820] p-5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-serif text-lg text-sage-ink">2. Its sales and earnings</h3>
-              <span className="text-[11px] text-sage-dim">Reported figures</span>
-            </div>
-            <p className="text-sm text-sage-body leading-relaxed">
-              {humanizeFinancialText(report.growth_analysis.deterministic_summary)}
-            </p>
-            {report.growth_analysis.ai_explanation && (
-              <AiNoteBox
-                label="AI explanation"
-                text={report.growth_analysis.ai_explanation}
-                citations={report.citations}
-                onCitationClick={focusEvidenceCitation}
-                highlightedChunkId={highlightedChunkId}
-              />
-            )}
-          </article>
+          {/* 2. Sales and earnings */}
+          {(() => {
+            const sales = buildSalesAndEarningsData(report);
+            return (
+              <article className="rounded-xl bg-obsidian border border-[#242820] p-4 sm:p-5 space-y-4 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-serif text-lg text-sage-ink">Sales and earnings</h3>
+                  <span className="text-[11px] text-sage-dim">Reported in official filings</span>
+                </div>
 
-          {/* 3. Whether its performance is improving */}
-          <article className="rounded-xl bg-obsidian border border-[#242820] p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-serif text-lg text-sage-ink">
-                3. Whether its performance is improving
-              </h3>
-              <span className="text-[11px] text-sage-dim">Calculated from reported figures</span>
-            </div>
-            <p className="text-sm text-sage-body leading-relaxed">
-              {humanizeFinancialText(report.profitability_analysis.deterministic_summary)}
-            </p>
-            <p className="text-sm text-sage-body leading-relaxed">
-              {humanizeFinancialText(report.cash_flow_analysis.deterministic_summary)}
-            </p>
-            {report.profitability_analysis.ai_explanation && (
-              <AiNoteBox
-                label="AI explanation"
-                text={report.profitability_analysis.ai_explanation}
-                citations={report.citations}
-                onCitationClick={focusEvidenceCitation}
-                highlightedChunkId={highlightedChunkId}
-              />
-            )}
-          </article>
+                {sales.emptyMessage ? (
+                  <p className="text-sm text-sage-dim leading-relaxed">{sales.emptyMessage}</p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {sales.cards.map((card) => (
+                        <CompanyMetricCard
+                          key={card.key}
+                          label={card.label}
+                          value={card.value}
+                          fiscalYear={card.fiscalYear}
+                          unitLabel={card.unitLabel}
+                          explanation={card.explanation}
+                          isMissing={card.isMissing}
+                        />
+                      ))}
+                    </div>
 
-          {/* 4. Its debt and financial position */}
-          <article className="rounded-xl bg-obsidian border border-[#242820] p-5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-serif text-lg text-sage-ink">
-                4. Its debt and financial position
-              </h3>
-              <span className="text-[11px] text-sage-dim">Calculated from reported figures</span>
-            </div>
-            <p className="text-sm text-sage-body leading-relaxed">
-              {humanizeFinancialText(report.liquidity_and_leverage_analysis.deterministic_summary)}
-            </p>
-            {report.liquidity_and_leverage_analysis.ai_explanation && (
-              <AiNoteBox
-                label="AI explanation"
-                text={report.liquidity_and_leverage_analysis.ai_explanation}
-                citations={report.citations}
-                onCitationClick={focusEvidenceCitation}
-                highlightedChunkId={highlightedChunkId}
-              />
-            )}
-          </article>
+                    {sales.comparisons.length > 0 && (
+                      <div className="rounded-lg bg-[#0D0F0B] border border-[#20241C] px-4 py-3 space-y-1.5">
+                        <p className="text-xs font-medium text-olive-light">
+                          Year-on-year comparison
+                        </p>
+                        <ul className="space-y-1 text-xs sm:text-sm text-sage-support">
+                          {sales.comparisons.map((line, i) => (
+                            <li key={i} className="leading-relaxed">
+                              • {line}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {report.ai_available && report.growth_analysis.ai_explanation && (
+                  <AiNoteBox
+                    label="AI observation"
+                    text={report.growth_analysis.ai_explanation}
+                    citations={report.citations}
+                    onCitationClick={focusEvidenceCitation}
+                    highlightedChunkId={highlightedChunkId}
+                  />
+                )}
+              </article>
+            );
+          })()}
+
+          {/* 3. Profitability and performance */}
+          {(() => {
+            const prof = buildProfitabilityPerformanceData(report);
+            return (
+              <article className="rounded-xl bg-obsidian border border-[#242820] p-4 sm:p-5 space-y-4 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-serif text-lg text-sage-ink">
+                    Profitability and performance
+                  </h3>
+                  <span className="text-[11px] text-sage-dim">Calculated from reported figures</span>
+                </div>
+
+                {prof.cards.length === 0 ? (
+                  <p className="text-sm text-sage-dim leading-relaxed">
+                    Profitability ratios and cash-flow figures are not available yet because no
+                    verified financial statements are loaded.
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {prof.cards.map((card) => (
+                        <CompanyMetricCard
+                          key={card.key}
+                          label={card.label}
+                          value={card.value}
+                          fiscalYear={card.fiscalYear}
+                          unitLabel={card.unitLabel}
+                          explanation={card.explanation}
+                          isMissing={card.isMissing}
+                        />
+                      ))}
+                    </div>
+
+                    {prof.takeaway && (
+                      <div className="rounded-lg bg-[#141710] border border-[#2D3325] px-4 py-3">
+                        <p className="text-xs font-medium text-olive-light mb-1">Key takeaway</p>
+                        <p className="text-xs sm:text-sm text-sage-body leading-relaxed">
+                          {prof.takeaway}
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {report.ai_available && report.profitability_analysis.ai_explanation && (
+                  <AiNoteBox
+                    label="AI observation"
+                    text={report.profitability_analysis.ai_explanation}
+                    citations={report.citations}
+                    onCitationClick={focusEvidenceCitation}
+                    highlightedChunkId={highlightedChunkId}
+                  />
+                )}
+              </article>
+            );
+          })()}
+
+          {/* 4. Debt and financial position */}
+          {(() => {
+            const pos = buildFinancialPositionData(report);
+            return (
+              <article className="rounded-xl bg-obsidian border border-[#242820] p-4 sm:p-5 space-y-4 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-serif text-lg text-sage-ink">
+                    {pos.isBank ? 'Banking strength & loan quality' : 'Debt and financial position'}
+                  </h3>
+                  <span className="text-[11px] text-sage-dim">
+                    {pos.isBank ? 'Banking indicators' : 'Calculated from reported figures'}
+                  </span>
+                </div>
+
+                {pos.cards.length === 0 ? (
+                  <p className="text-sm text-sage-dim leading-relaxed">
+                    Debt and balance-sheet figures are not available yet because no verified
+                    financial statements are loaded.
+                  </p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {pos.cards.map((card) => (
+                        <CompanyMetricCard
+                          key={card.key}
+                          label={card.label}
+                          value={card.value}
+                          fiscalYear={card.fiscalYear}
+                          unitLabel={card.unitLabel}
+                          explanation={card.explanation}
+                          isMissing={card.isMissing}
+                        />
+                      ))}
+                    </div>
+
+                    {pos.detailedNotes.length > 0 && (
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setShowDetailedFinancials((prev) => !prev)}
+                          aria-expanded={showDetailedFinancials}
+                          className="inline-flex items-center gap-1.5 text-xs text-olive-light hover:underline"
+                        >
+                          <span>
+                            {showDetailedFinancials
+                              ? 'Hide detailed financial information'
+                              : 'View detailed financial information'}
+                          </span>
+                          {showDetailedFinancials ? (
+                            <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                        </button>
+
+                        {showDetailedFinancials && (
+                          <ul className="mt-3 space-y-1.5 text-xs text-sage-dim border-t border-[#242820] pt-3">
+                            {pos.detailedNotes.map((note, idx) => (
+                              <li key={idx} className="leading-relaxed">
+                                • {note}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {report.ai_available && report.liquidity_and_leverage_analysis.ai_explanation && (
+                  <AiNoteBox
+                    label="AI observation"
+                    text={report.liquidity_and_leverage_analysis.ai_explanation}
+                    citations={report.citations}
+                    onCitationClick={focusEvidenceCitation}
+                    highlightedChunkId={highlightedChunkId}
+                  />
+                )}
+              </article>
+            );
+          })()}
 
           {/* 5. Important risks */}
-          <article className="rounded-xl bg-obsidian border border-[#242820] p-5 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-serif text-lg text-sage-ink">5. Important risks</h3>
-              <span className="text-[11px] text-sage-dim">From uploaded reports</span>
-            </div>
-            <p className="text-sm text-sage-body leading-relaxed">
-              {humanizeFinancialText(report.risk_and_commentary_analysis.deterministic_summary)}
-            </p>
-            {report.risk_and_commentary_analysis.ai_explanation && (
-              <AiNoteBox
-                label="AI risk highlights"
-                text={report.risk_and_commentary_analysis.ai_explanation}
-                citations={report.citations}
-                onCitationClick={focusEvidenceCitation}
-                highlightedChunkId={highlightedChunkId}
-              />
-            )}
-          </article>
+          {(() => {
+            const risks = buildStructuredRiskItems(report.retrieved_evidence);
+            return (
+              <article className="rounded-xl bg-obsidian border border-[#242820] p-4 sm:p-5 space-y-4 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-serif text-lg text-sage-ink">Important risks</h3>
+                  <span className="text-[11px] text-sage-dim">From uploaded annual reports</span>
+                </div>
+
+                {risks.length === 0 ? (
+                  <p className="text-sm text-sage-dim leading-relaxed">
+                    No annual report PDF passages have been indexed for {companyName} yet.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {risks.map((risk) => (
+                      <div
+                        key={risk.chunkId}
+                        className="rounded-xl bg-[#0D0F0B] border border-[#242820] p-4 flex flex-col justify-between gap-3 min-w-0"
+                      >
+                        <div className="space-y-1.5 min-w-0">
+                          <h4 className="font-serif text-sm sm:text-base font-medium text-sage-ink leading-snug break-words">
+                            {risk.heading}
+                          </h4>
+                          <p className="text-xs text-sage-support leading-relaxed break-words">
+                            {risk.explanation}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => focusEvidenceCitation(risk.chunkId)}
+                          className="text-left text-[11px] text-olive-light hover:underline break-words"
+                        >
+                          Source: {risk.reportTitle} · {risk.fiscalYear}, {risk.pageLabel}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {report.ai_available && report.risk_and_commentary_analysis.ai_explanation && (
+                  <AiNoteBox
+                    label="AI risk observation"
+                    text={report.risk_and_commentary_analysis.ai_explanation}
+                    citations={report.citations}
+                    onCitationClick={focusEvidenceCitation}
+                    highlightedChunkId={highlightedChunkId}
+                  />
+                )}
+              </article>
+            );
+          })()}
 
           {/* 6. What information is missing */}
-          <article className="rounded-xl bg-obsidian border border-[#242820] p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-serif text-lg text-sage-ink flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-warning-text" aria-hidden="true" />
-                6. What information is missing
-              </h3>
-              <span className="text-[11px] text-sage-dim">Transparency check</span>
-            </div>
+          {(() => {
+            const missing = buildMissingInfoItems(report);
+            return (
+              <article className="rounded-xl bg-obsidian border border-[#242820] p-4 sm:p-5 space-y-3 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-serif text-lg text-sage-ink flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-warning-text" aria-hidden="true" />
+                    What information is missing
+                  </h3>
+                  <span className="text-[11px] text-sage-dim">Transparency check</span>
+                </div>
 
-            {report.missing_data_warnings.length === 0 ? (
-              <p className="text-sm text-sage-support">
-                Key financial items needed for the reviewed years were reported in the available filings.
-              </p>
-            ) : (
-              <p className="text-sm text-sage-support leading-relaxed">
-                Some figures were not available in the documents we reviewed (no values are estimated
-                or guessed).
-              </p>
-            )}
+                <ul className="space-y-1.5 text-xs sm:text-sm text-sage-support">
+                  {missing.items.map((item, idx) => (
+                    <li key={idx} className="leading-relaxed">
+                      • {item}
+                    </li>
+                  ))}
+                </ul>
 
-            {(report.missing_data_warnings.length > 0 || report.source_limitations.length > 0) && (
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowMissingDetails((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 text-xs text-olive-light hover:underline"
-                >
-                  <span>
-                    {showMissingDetails
-                      ? 'Hide detailed missing-data notes'
-                      : `View detailed missing-data & scope notes (${
-                          report.missing_data_warnings.length + report.source_limitations.length
-                        })`}
-                  </span>
-                  {showMissingDetails ? (
-                    <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                  )}
-                </button>
+                {missing.technicalDetails.length > 0 && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowMissingDetails((prev) => !prev)}
+                      aria-expanded={showMissingDetails}
+                      className="inline-flex items-center gap-1.5 text-xs text-olive-light hover:underline"
+                    >
+                      <span>
+                        {showMissingDetails
+                          ? 'Hide technical details'
+                          : `View technical details (${missing.technicalDetails.length})`}
+                      </span>
+                      {showMissingDetails ? (
+                        <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                    </button>
 
-                {showMissingDetails && (
-                  <ul className="mt-3 space-y-1.5 text-xs text-sage-support border-t border-[#242820] pt-3">
-                    {report.missing_data_warnings.map((w, idx) => (
-                      <li key={`w-${idx}`}>• {humanizeFinancialText(w)}</li>
-                    ))}
-                    {Array.from(
-                      new Set(
-                        report.source_limitations
-                          .filter(
-                            (lim) =>
-                              !report.error ||
-                              !lim.toLowerCase().includes('ai plain-english explanation unavailable'),
-                          )
-                          .map((lim) => formatFriendlyAiNotice(lim)),
-                      ),
-                    ).map((lim, idx) => (
-                      <li key={`l-${idx}`} className="text-sage-dim">
-                        • {lim}
-                      </li>
-                    ))}
-                  </ul>
+                    {showMissingDetails && (
+                      <ul className="mt-3 space-y-1.5 text-xs text-sage-dim border-t border-[#242820] pt-3">
+                        {missing.technicalDetails.map((detail, idx) => (
+                          <li key={idx} className="leading-relaxed">
+                            • {detail}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 )}
-              </div>
-            )}
-          </article>
+              </article>
+            );
+          })()}
 
           {/* 7. Official reports used — Expandable Original PDF Pages */}
-          <article className="rounded-xl bg-obsidian border border-[#242820] p-5 space-y-3.5">
+          <article className="rounded-xl bg-obsidian border border-[#242820] p-4 sm:p-5 space-y-3.5 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-serif text-lg text-sage-ink flex items-center gap-2">
                 <FileText className="w-4 h-4 text-olive-light" aria-hidden="true" />
-                7. Official reports used ({report.retrieved_evidence.length || uniqueSourceDocs.length})
+                Official reports used ({report.retrieved_evidence.length || uniqueSourceDocs.length})
               </h3>
               <span className="text-[11px] text-sage-dim">
                 {report.retrieved_evidence.length > 0

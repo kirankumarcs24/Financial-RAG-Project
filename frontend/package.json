@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --test src/components/markdown/markdownParser.test.ts src/components/markdown/SafeMarkdown.test.ts src/components/query/queryWorkflow.test.ts src/components/company/companyUtils.test.ts src/components/answer/citationUtils.test.ts"
+    "test": "node --test src/components/markdown/markdownParser.test.ts src/components/markdown/SafeMarkdown.test.ts src/components/query/queryWorkflow.test.ts src/components/query/regulatoryExpansion.test.ts src/components/company/companyUtils.test.ts src/components/company/CompanyAskPanel.test.ts src/components/answer/citationUtils.test.ts src/components/insurance/insuranceAnalysis.test.ts"
   },
   "dependencies": {
     "lucide-react": "^0.400.0",

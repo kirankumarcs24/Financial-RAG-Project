@@ -9,7 +9,7 @@ import {
   FileText,
   Upload,
 } from 'lucide-react';
-import { uploadCompanyDocument } from '../../api/companyClient';
+import { getCompanyDocumentPdfUrl, uploadCompanyDocument } from '../../api/companyClient';
 import type { AcquisitionRecord, CompanyDocumentRecord } from '../../types/company';
 import { Spinner } from '../ui/Spinner';
 
@@ -40,6 +40,7 @@ export function CompanyDocumentsPanel({
 }: CompanyDocumentsPanelProps) {
   const [showUploadForm, setShowUploadForm] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
+  const [expandedDetailIds, setExpandedDetailIds] = useState<Record<string, boolean>>({});
 
   const [title, setTitle] = useState(`${companyName} Annual Report 2024-25`);
   const [fiscalYear, setFiscalYear] = useState('FY2025');
@@ -97,9 +98,6 @@ export function CompanyDocumentsPanel({
     >
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-olive-light">
-            Step 6 · Official Sources
-          </p>
           <h2
             id="company-documents-heading"
             className="font-serif text-2xl sm:text-[1.65rem] font-normal text-sage-ink"
@@ -116,13 +114,18 @@ export function CompanyDocumentsPanel({
         </span>
       </div>
 
-      {/* Document Cards: Indexed vs Pending */}
+      {/* Document Cards */}
       {availableDocuments.length > 0 ? (
         <div className="space-y-3">
           {availableDocuments.map((doc) => {
-            const isIndexed =
-              doc.ingestion_status === 'downloaded_and_indexed' ||
-              doc.ingestion_status === 'registered';
+            const hasLocalPdf = Boolean(doc.file_path);
+            const showDetails = !!expandedDetailIds[doc.doc_id];
+            const metaParts = [
+              doc.fiscal_year,
+              doc.page_count ? `${doc.page_count} pages` : null,
+              doc.publication_date ? `Published ${doc.publication_date}` : null,
+            ].filter(Boolean) as string[];
+
             return (
               <div
                 key={doc.doc_id}
@@ -136,49 +139,95 @@ export function CompanyDocumentsPanel({
                     </span>
                   </div>
 
-                  {doc.source_url && (
-                    <a
-                      href={doc.source_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs text-olive-light hover:underline shrink-0"
-                    >
-                      <span>Open Official Report</span>
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                    </a>
-                  )}
+                  <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    {hasLocalPdf && (
+                      <a
+                        href={getCompanyDocumentPdfUrl(doc.doc_id)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs text-olive-light hover:underline"
+                      >
+                        <span>View PDF</span>
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      </a>
+                    )}
+                    {doc.source_url && (
+                      <a
+                        href={doc.source_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs text-olive-light hover:underline"
+                      >
+                        <span>Open Official Report</span>
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      </a>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                  {isIndexed ? (
-                    <span className="inline-flex items-center gap-1 text-olive-light">
-                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      Indexed &amp; searchable
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-warning-text">
-                      <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                      Not yet indexed
-                    </span>
-                  )}
-                  <span className="text-sage-dim">·</span>
-                  <span className="text-sage-support">{doc.fiscal_year}</span>
-                  {doc.page_count && (
-                    <>
-                      <span className="text-sage-dim">·</span>
-                      <span className="text-sage-support">{doc.page_count} pages</span>
-                    </>
-                  )}
-                  {doc.publication_date && (
-                    <>
-                      <span className="text-sage-dim">·</span>
-                      <span className="text-sage-dim">Published {doc.publication_date}</span>
-                    </>
-                  )}
-                </div>
+                {metaParts.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-sage-support">
+                    {metaParts.map((part, idx) => (
+                      <React.Fragment key={`${doc.doc_id}-m-${idx}`}>
+                        {idx > 0 && <span className="text-sage-dim">·</span>}
+                        <span className={part.startsWith('Published') ? 'text-sage-dim' : undefined}>
+                          {part}
+                        </span>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                )}
+
+                {doc.coverage_type && doc.coverage_type !== 'full' && doc.page_count && (
+                  <p className="text-[11px] text-sage-dim leading-relaxed">
+                    Coverage note: {doc.bm25_pages_indexed ?? 0} substantive pages in keyword search and{' '}
+                    {doc.dense_pages_indexed ?? 0} priority business, risk &amp; financial pages in semantic
+                    search (out of {doc.page_count} report pages; blank/AGM-proxy pages excluded).
+                  </p>
+                )}
 
                 {doc.download_note && (
-                  <p className="text-xs text-sage-dim leading-relaxed">{doc.download_note}</p>
+                  <div className="pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedDetailIds((prev) => ({
+                          ...prev,
+                          [doc.doc_id]: !prev[doc.doc_id],
+                        }))
+                      }
+                      aria-expanded={showDetails}
+                      className="inline-flex items-center gap-1 text-[11px] text-sage-dim hover:text-olive-light transition-colors"
+                    >
+                      <span>{showDetails ? 'Hide details' : 'Show details'}</span>
+                      {showDetails ? (
+                        <ChevronUp className="w-3 h-3" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="w-3 h-3" aria-hidden="true" />
+                      )}
+                    </button>
+
+                    {showDetails && (
+                      <div className="mt-2 rounded-lg bg-charcoal/70 border border-[#262B21] px-3 py-2.5 space-y-2 text-xs text-sage-dim">
+                        <p className="leading-relaxed">{doc.download_note}</p>
+                        {!hasLocalPdf && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTitle(doc.title);
+                              setFiscalYear(doc.fiscal_year || 'FY2025');
+                              setDocType(doc.doc_type || 'Annual Report');
+                              setShowUploadForm(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 text-[11px] text-olive-light hover:underline"
+                          >
+                            <Upload className="w-3 h-3" aria-hidden="true" />
+                            <span>Upload PDF for this report</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             );

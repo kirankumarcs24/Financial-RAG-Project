@@ -23,7 +23,7 @@ from src.company.acquisition import (
 from src.company.company_rag import CompanyRAG
 from src.company.database import CompanyDatabase
 from src.company.financial_engine import analyze_financials
-from src.company.models import FinancialStatementRecord
+from src.company.models import CompanyProfile, FinancialStatementRecord
 from src.company.report_builder import CompanyReportBuilder
 from src.company.seed_data import seed_verified_companies
 from src.company.validation import validate_financial_statement
@@ -160,9 +160,20 @@ def test_validation_rejects_bad_rows_and_prevents_silent_overwrite(tmp_path: Pat
         assert preserved.revenue == 980136.0
         assert preserved.validation_status == "verified"
 
-        # 3. New needs_review row for WIPRO is excluded from authoritative analyze_financials & surfaced separately
-        unverified_wipro = FinancialStatementRecord(
-            symbol="WIPRO",
+        # 3. New needs_review row for an unverified profile is excluded from authoritative analyze_financials & surfaced separately
+        db.upsert_company(
+            CompanyProfile(
+                symbol="TESTUNVER",
+                name="Test Unverified Holdings Limited",
+                exchange="NSE",
+                sector="Manufacturing",
+                industry="Industrial",
+                source_name="NSE Directory",
+                document_reference="Unit Test Fixture",
+            )
+        )
+        unverified_row = FinancialStatementRecord(
+            symbol="TESTUNVER",
             fiscal_year="FY2025",
             fiscal_year_end="2025-03-31",
             reporting_period="Year ended March 31, 2025",
@@ -171,14 +182,14 @@ def test_validation_rejects_bad_rows_and_prevents_silent_overwrite(tmp_path: Pat
             source_name="OCR Unchecked Filing",
             document_reference="Page 42",
         )
-        res_wipro = db.ingest_financial_statement_validated(unverified_wipro)
-        assert res_wipro.status == "needs_review"
+        res_unver = db.ingest_financial_statement_validated(unverified_row)
+        assert res_unver.status == "needs_review"
 
-        wipro_api = handle_company_financials("WIPRO", db, statement_type="consolidated")
-        assert wipro_api.statements == []
-        assert len(wipro_api.needs_review_statements) == 1
-        assert wipro_api.trends.yearly_ratios == []
-        assert any("needs_review" in note or "awaiting validation review" in note for note in wipro_api.missing_data_warnings)
+        unver_api = handle_company_financials("TESTUNVER", db, statement_type="consolidated")
+        assert unver_api.statements == []
+        assert len(unver_api.needs_review_statements) == 1
+        assert unver_api.trends.yearly_ratios == []
+        assert any("needs_review" in note or "awaiting validation review" in note for note in unver_api.missing_data_warnings)
     finally:
         db.close()
 

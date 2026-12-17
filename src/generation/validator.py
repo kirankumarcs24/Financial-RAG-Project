@@ -152,7 +152,7 @@ class CitationValidator:
         3. Verify that the answer explicitly links this specific document to its withdrawn /
            superseded status and does not imply it represents current law.
         """
-        if chunk.status.lower() != "withdrawn":
+        if chunk.status.lower() not in {"withdrawn", "superseded"}:
             return True, None
 
         # Strip citation tags so we inspect the actual prose written by the LLM
@@ -302,10 +302,11 @@ class CitationValidator:
                         "actual": actual_chunk.section_path,
                     })
 
-            # 3. Withdrawn document safeguard check
-            if actual_chunk.status.lower() == "withdrawn":
+            # 3. Withdrawn / superseded document safeguard check
+            if actual_chunk.status.lower() in {"withdrawn", "superseded"}:
+                label = actual_chunk.status.upper()
                 warning_msg = (
-                    f"Cited chunk '{c_id}' belongs to WITHDRAWN document: '{actual_chunk.title}' "
+                    f"Cited chunk '{c_id}' belongs to {label} document: '{actual_chunk.title}' "
                     f"({actual_chunk.doc_id}, Ref: {actual_chunk.reference_number}). "
                     f"It does not represent current law."
                 )

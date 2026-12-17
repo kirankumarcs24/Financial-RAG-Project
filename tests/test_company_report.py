@@ -210,3 +210,114 @@ def test_company_summary_plain_english_units_and_no_technical_jargon(tmp_path: P
     finally:
         rag.close()
         db.close()
+
+
+def test_company_report_and_ask_share_quota_cooldown_and_do_not_duplicate_errors(
+    tmp_path: Path,
+) -> None:
+    """Shared RegulatoryGenerator pauses repeated Company Ask/Summary Gemini calls during 429 cooldown without duplicating source_limitations."""
+    from src.generation.generator import RegulatoryGenerator
+
+    db, rag, _ = _setup_db_and_rag(tmp_path)
+    fake_clock = [10.0]
+    calls: List[str] = []
+
+    class _QuotaClient:
+        def __init__(self) -> None:
+            self.models = self
+
+        def generate_content(self, model: str, contents: str, config: Any = None) -> Any:
+            calls.append(model)
+            raise RuntimeError("429 RESOURCE_EXHAUSTED: Free tier quota exceeded")
+
+    try:
+        shared_gen = RegulatoryGenerator(
+            client=_QuotaClient(),
+            max_retries=0,
+            quota_cooldown_seconds=120.0,
+            time_fn=lambda: fake_clock[0],
+            fallback_models=[],
+        )
+        builder = CompanyReportBuilder(db=db, rag=rag, generator=shared_gen)
+
+        report = builder.build_report("INFY")
+        assert report.ai_available is False
+        assert report.ai_generated_summary is None
+        assert report.error is not None and "429" in report.error
+        assert len(calls) == 1
+        assert len(report.verified_financial_facts) == 5
+        assert len(report.retrieved_evidence) >= 1
+        assert all("429" not in lim and "quota" not in lim.lower() for lim in report.source_limitations)
+
+        # Follow-up Company Ask during cooldown must NOT hit Gemini again while keeping chunks
+        ask_res = rag.answer_question(
+            "What risk factors and operating margins were reported?",
+            symbol="INFY",
+            generator=shared_gen,
+        )
+        assert ask_res.answer == ""
+        assert ask_res.error is not None and "429" in ask_res.error
+        assert len(calls) == 1
+        assert len(ask_res.retrieved_chunks) >= 1
+    finally:
+        rag.close()
+        db.close()
+
+
+def test_real_five_indexed_companies_and_wipro_profile_only_summary(tmp_path: Path) -> None:
+    """Verify CompanyReportBuilder across INFY, HDFCBANK, RELIANCE, TATAMOTORS, SUNPHARMA, and WIPRO."""
+    import shutil
+    from config import settings
+
+    src_db = Path(settings.company_db_path)
+    src_bm25 = Path(settings.company_bm25_dir)
+    if not src_db.exists() or not (src_bm25 / "indexed_chunks.json").exists():
+        pytest.skip("Company production DB or BM25 index not present")
+
+    copy_db_path = tmp_path / "ro_company.db"
+    shutil.copy2(src_db, copy_db_path)
+    db = CompanyDatabase(db_path=str(copy_db_path))
+    rag = CompanyRAG(bm25_dir=src_bm25, qdrant_path=None, db=db)
+
+    try:
+        builder = CompanyReportBuilder(db=db, rag=rag, generator=None)
+
+        for sym in ("INFY", "HDFCBANK", "RELIANCE", "TATAMOTORS", "SUNPHARMA"):
+            report = builder.build_report(sym, include_ai_summary=False)
+            assert report.symbol == sym
+            assert len(report.verified_financial_facts) >= 1
+            assert len(report.retrieved_evidence) >= 1
+            assert report.ai_available is False
+            assert report.ai_generated_summary is None
+            assert all(ev.symbol == sym for ev in report.retrieved_evidence)
+            if sym == "HDFCBANK":
+                assert report.calculated_metrics.yearly_ratios[-1].is_banking_entity is True
+            else:
+                assert report.calculated_metrics.yearly_ratios[-1].is_banking_entity is False
+
+        wipro = builder.build_report("WIPRO", include_ai_summary=False)
+        assert wipro.symbol == "WIPRO"
+        assert len(wipro.verified_financial_facts) >= 1
+        assert wipro.retrieved_evidence == []
+
+        from src.company.models import CompanyProfile
+
+        db.upsert_company(
+            CompanyProfile(
+                symbol="TESTPROF",
+                name="Profile Only Corp Limited",
+                exchange="NSE",
+                sector="Healthcare",
+                industry="Diagnostics",
+                source_name="NSE Directory",
+                document_reference="Unit Test Fixture",
+            )
+        )
+        prof_only = builder.build_report("TESTPROF", include_ai_summary=False)
+        assert prof_only.symbol == "TESTPROF"
+        assert prof_only.verified_financial_facts == []
+        assert prof_only.retrieved_evidence == []
+        assert any("No verified financial statements" in w for w in prof_only.missing_data_warnings)
+    finally:
+        rag.close()
+        db.close()

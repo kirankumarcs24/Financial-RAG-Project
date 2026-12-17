@@ -61,11 +61,26 @@ def build_generation_prompt(question: str, retrieved_chunks: List[RetrievedChunk
 
     context_blocks: List[str] = []
     for idx, chunk in enumerate(retrieved_chunks, 1):
-        withdrawn_flag = (
-            " *** WITHDRAWN / SUPERSEDED REGULATION - NOT CURRENT LAW ***"
-            if chunk.status.lower() == "withdrawn"
-            else ""
-        )
+        c_status = (chunk.status or "active").lower()
+        c_meta = chunk.metadata or {}
+        c_origin = str(c_meta.get("source_origin") or "").lower()
+        if c_status in {"withdrawn", "superseded"}:
+            status_flag = " *** WITHDRAWN / SUPERSEDED REGULATION - NOT CURRENT LAW ***"
+        elif c_status == "proposed":
+            status_flag = " *** PROPOSED / DRAFT CONSULTATION - NOT YET FINAL BINDING LAW ***"
+        elif c_status == "user_provided" or c_origin == "user_uploaded":
+            status_flag = " *** USER-PROVIDED DOCUMENT (UNVERIFIED SOURCE) ***"
+        else:
+            status_flag = ""
+
+        extra_meta_lines = ""
+        if c_meta.get("doc_type"):
+            extra_meta_lines += f"Document Type: {c_meta['doc_type']}\n"
+        if c_meta.get("publication_date"):
+            extra_meta_lines += f"Publication Date: {c_meta['publication_date']}\n"
+        if c_meta.get("effective_date"):
+            extra_meta_lines += f"Effective Date: {c_meta['effective_date']}\n"
+
         block = (
             f"--- REGULATORY CONTEXT CHUNK {idx} ---\n"
             f"Chunk ID: {chunk.chunk_id}\n"
@@ -73,7 +88,8 @@ def build_generation_prompt(question: str, retrieved_chunks: List[RetrievedChunk
             f"Document ID: {chunk.doc_id}\n"
             f"Regulator: {chunk.regulator}\n"
             f"Reference Number: {chunk.reference_number or 'N/A'}\n"
-            f"Status: {chunk.status}{withdrawn_flag}\n"
+            f"Status: {chunk.status}{status_flag}\n"
+            f"{extra_meta_lines}"
             f"Section Path: {chunk.section_path}\n"
             f"Clause: {chunk.clause or 'N/A'}\n"
             f"Page Range: {chunk.page_start} - {chunk.page_end}\n"

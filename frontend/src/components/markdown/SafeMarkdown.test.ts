@@ -251,6 +251,348 @@ test('AnswerPanel, CompanyProse, and SafeMarkdown render clean HTML without raw 
     assert.ok(sourceHtml.includes('href="/company/documents/INFY_FY2025_infosys_integrated_annual_report_2024_25/pdf#page=22"'));
     assert.ok(sourceHtml.includes('Text extracted from this page'));
     assert.ok(!sourceHtml.includes('RAW_SERIALIZED_CHUNK_TEXT_ONLY_WHEN_EXPANDED'), 'Raw chunk text must stay collapsed by default');
+
+    // 5. Verify Company Analysis sections preserve headings while rendering zero "Step N" labels
+    const searchMod = await vite.ssrLoadModule('/src/components/company/CompanySearchBar.tsx');
+    const profileMod = await vite.ssrLoadModule('/src/components/company/CompanyProfileHeader.tsx');
+    const trendsMod = await vite.ssrLoadModule('/src/components/company/FinancialTrendsPanel.tsx');
+    const askMod = await vite.ssrLoadModule('/src/components/company/CompanyAskPanel.tsx');
+    const docsMod = await vite.ssrLoadModule('/src/components/company/CompanyDocumentsPanel.tsx');
+
+    const sectionsHtml = renderToStaticMarkup(
+      React.createElement(
+        React.Fragment,
+        null,
+        React.createElement(searchMod.CompanySearchBar, {
+          selectedSymbol: 'INFY',
+          onSelectCompany: () => {},
+        }),
+        React.createElement(profileMod.CompanyProfileHeader, {
+          profile: {
+            symbol: 'INFY',
+            name: 'Infosys Limited',
+            bse_code: '500209',
+            isin: 'INE009A01021',
+            sector: 'Information Technology',
+            industry: 'IT Consulting & Software',
+            headquarters: 'Bengaluru, India',
+            overview: 'Global IT services and consulting company.',
+            source_name: 'Infosys IR',
+            document_reference: 'INFY-Profile',
+          },
+          availableDocuments: [],
+        }),
+        React.createElement(trendsMod.FinancialTrendsPanel, {
+          financials: null,
+          loading: false,
+          error: null,
+          statementType: 'consolidated',
+          onChangeStatementType: () => {},
+        }),
+        React.createElement(askMod.CompanyAskPanel, {
+          symbol: 'INFY',
+          companyName: 'Infosys Limited',
+          availableDocuments: [],
+          fiscalYearsHint: ['FY2025'],
+        }),
+        React.createElement(IntelligenceReportPanel, {
+          symbol: 'INFY',
+          companyName: 'Infosys Limited',
+          statementType: 'consolidated',
+        }),
+        React.createElement(docsMod.CompanyDocumentsPanel, {
+          symbol: 'INFY',
+          companyName: 'Infosys Limited',
+          availableDocuments: [],
+        }),
+      ),
+    );
+
+    assert.ok(!/\bStep\s+\d+\b/i.test(sectionsHtml), 'No numbered Step labels should render in Company Analysis');
+    assert.ok(sectionsHtml.includes('Find a Company'));
+    assert.ok(sectionsHtml.includes('Infosys Limited'));
+    assert.ok(sectionsHtml.includes('Financial Performance'));
+    assert.ok(sectionsHtml.includes('Ask a Question About Infosys Limited'));
+    assert.ok(sectionsHtml.includes('Company Summary'));
+    assert.ok(sectionsHtml.includes('Official Sources'));
+
+    // 6. Verify CompanyAiNotice renders a single compact notice for 429 (no Retry), 503 (with Retry), and 504 (with Retry)
+    const noticeMod = await vite.ssrLoadModule('/src/components/company/CompanyAiNotice.tsx');
+    const { CompanyAiNotice } = noticeMod;
+
+    const notice429Html = renderToStaticMarkup(
+      React.createElement(CompanyAiNotice, {
+        error: '[429 QUOTA_EXHAUSTED] Gemini requests are temporarily paused during quota cooldown.',
+        onRetry: () => {},
+        retryLabel: 'Retry Answer',
+      }),
+    );
+    assert.ok(notice429Html.includes('AI Usage Limit Reached Temporarily'));
+    assert.ok(!notice429Html.includes('Retry Answer'), '429 quota cooldown should not show Retry button');
+
+    const notice503Html = renderToStaticMarkup(
+      React.createElement(CompanyAiNotice, {
+        error: 'gemini-3.5-flash: [503 SERVICE_UNAVAILABLE] Model busy',
+        onRetry: () => {},
+        retryLabel: 'Retry Answer',
+      }),
+    );
+    assert.ok(notice503Html.includes('AI Service Temporarily Unavailable'));
+    assert.ok(notice503Html.includes('Retry Answer'));
+
+    const notice504Html = renderToStaticMarkup(
+      React.createElement(CompanyAiNotice, {
+        error: 'gemini-3.5-flash: [504 TIMEOUT] Deadline expired',
+        onRetry: () => {},
+        retryLabel: 'Retry Summary',
+      }),
+    );
+    assert.ok(notice504Html.includes('AI Explanation Timed Out'));
+    assert.ok(notice504Html.includes('Retry Summary'));
+
+    // 7. Verify CompanyDocumentsPanel omits "Indexed & searchable" / "Not yet indexed" and keeps HTTP error notes collapsed
+    const infyDocsHtml = renderToStaticMarkup(
+      React.createElement(docsMod.CompanyDocumentsPanel, {
+        symbol: 'INFY',
+        companyName: 'Infosys Limited',
+        availableDocuments: [
+          {
+            doc_id: 'INFY_FY2025_infosys_integrated_annual_report_2024_25',
+            symbol: 'INFY',
+            title: 'Infosys Integrated Annual Report 2024-25',
+            doc_type: 'Annual Report',
+            fiscal_year: 'FY2025',
+            reporting_period: 'Year ended March 31, 2025',
+            file_path: 'data\\company\\raw_pdfs\\INFY\\INFY_FY2025_IAR.pdf',
+            source_name: 'Infosys IR',
+            document_reference: 'INFY-IAR-2025',
+            source_url: 'https://www.infosys.com/investors/reports-filings/annual-report/annual/documents/infosys-ar-25.pdf',
+            publication_date: null,
+            ingestion_status: 'downloaded_and_indexed',
+            download_note: 'Processed 369 of 369 pages.',
+            page_count: 369,
+          },
+          {
+            doc_id: 'INFY_FY2025_infosys_q4_fy2024_25_audited_ifrs_inr_financial_',
+            symbol: 'INFY',
+            title: 'Infosys Q4 & FY2024-25 Audited IFRS-INR Financial Statements Release',
+            doc_type: 'Financial Results',
+            fiscal_year: 'FY2025',
+            reporting_period: 'Year ended March 31, 2025',
+            file_path: null,
+            source_name: 'Infosys IR',
+            document_reference: 'INFY-Q4-25',
+            source_url: 'https://www.infosys.com/investors/reports-filings/quarterly-results/2024-2025/q4/documents/ifrs-inr-press-release.pdf',
+            publication_date: '2025-04-17',
+            ingestion_status: 'manual_upload_required',
+            download_note: 'HTTP 403 (Forbidden); manual upload from official IR portal required.',
+            page_count: null,
+          },
+          {
+            doc_id: 'INFY_FY2024_infosys_q4_fy2023_24_audited_ifrs_inr_financial_',
+            symbol: 'INFY',
+            title: 'Infosys Q4 & FY2023-24 Audited IFRS-INR Financial Statements Release',
+            doc_type: 'Financial Results',
+            fiscal_year: 'FY2024',
+            reporting_period: 'Year ended March 31, 2024',
+            file_path: null,
+            source_name: 'Infosys IR',
+            document_reference: 'INFY-Q4-24',
+            source_url: 'https://www.infosys.com/investors/reports-filings/quarterly-results/2023-2024/q4/documents/ifrs-inr-press-release.pdf',
+            publication_date: '2024-04-18',
+            ingestion_status: 'manual_upload_required',
+            download_note: 'HTTP 403 (Forbidden); manual upload from official IR portal required.',
+            page_count: null,
+          },
+        ],
+      }),
+    );
+
+    assert.ok(!infyDocsHtml.includes('Indexed &amp; searchable'));
+    assert.ok(!infyDocsHtml.includes('Indexed & searchable'));
+    assert.ok(!infyDocsHtml.includes('Not yet indexed'));
+    assert.ok(!infyDocsHtml.includes('HTTP 403 (Forbidden)'), 'Technical HTTP errors must stay collapsed inside expandable details');
+    assert.ok(infyDocsHtml.includes('Infosys Integrated Annual Report 2024-25'));
+    assert.ok(infyDocsHtml.includes('369 pages'));
+    assert.ok(infyDocsHtml.includes('Published 2025-04-17'));
+    assert.ok(infyDocsHtml.includes('Published 2024-04-18'));
+    assert.ok(infyDocsHtml.includes('View PDF'));
+    assert.ok(infyDocsHtml.includes('Open Official Report'));
+    assert.ok(infyDocsHtml.includes('Show details'));
+    assert.ok(infyDocsHtml.includes('Add an official PDF report'));
+
+    // 8. Verify AnswerPanel splits long paragraphs, highlights key amounts/dates, and separates Example callout
+    const longAnsHtml = renderToStaticMarkup(
+      React.createElement(AnswerPanel, {
+        response: {
+          question: 'What are KYC timelines?',
+          answer:
+            '### Simple answer\n' +
+            'Banks must verify customer identity before opening an account [Citation: c1]. ' +
+            'This check applies to all new customers under RBI rules [Citation: c1]. ' +
+            'Periodic updation occurs at least once in 10 years for low-risk customers [Citation: c1]. ' +
+            'High-risk customers require updation every 2 years [Citation: c1]. ' +
+            'Medium-risk customers require updation every 8 years [Citation: c1]. ' +
+            'Keeping address records current avoids service disruption and ensures smooth transactions for every customer [Citation: c1].\n\n' +
+            '### Example\n' +
+            'Illustrative example: A salaried account holder updates Aadhaar before 31 March 2025.',
+          citations: [
+            {
+              chunk_id: 'c1',
+              doc_id: 'rbi_kyc_2025',
+              regulator: 'RBI',
+              title: 'RBI KYC Directions 2025',
+              reference_number: 'RBI/DOR/2025-26/169',
+              section_path: 'Chapter IV',
+              clause: '38',
+              page_start: 30,
+              page_end: 30,
+              status: 'active',
+              is_valid: true,
+              validation_errors: [],
+            },
+          ],
+          abstained: false,
+          abstention_reason: null,
+          is_fully_verified: true,
+          citation_validation: null,
+          retrieved_chunk_ids: ['c1'],
+          warnings: [],
+          model_name: 'gemini-3.5-flash',
+        },
+      }),
+    );
+    assert.ok((longAnsHtml.match(/<p /g) ?? []).length >= 2, 'Long paragraph should split into readable paragraphs');
+    assert.ok(longAnsHtml.includes('31 March 2025'));
+    assert.ok(longAnsHtml.includes('Example only — not an official rule'));
+
+    // 9. Verify IntelligenceReportPanel SSR renders metric cards, risk cards, and missing-info checks cleanly
+    const reportHtml = renderToStaticMarkup(
+      React.createElement(IntelligenceReportPanel, {
+        symbol: 'INFY',
+        companyName: 'Infosys Limited',
+        statementType: 'consolidated',
+        initialReport: {
+          symbol: 'INFY',
+          company_name: 'Infosys Limited',
+          profile: {
+            symbol: 'INFY',
+            name: 'Infosys Limited',
+            sector: 'IT',
+            industry: 'IT Services',
+            headquarters: 'Bengaluru',
+            overview: 'Provides consulting and digital services worldwide.',
+            source_name: 'Infosys IR',
+            document_reference: 'INFY-Profile',
+          },
+          statement_type: 'consolidated',
+          fiscal_years_requested: null,
+          fiscal_years_analyzed: ['FY2025'],
+          verified_financial_facts: [
+            {
+              symbol: 'INFY',
+              company_name: 'Infosys Limited',
+              fiscal_year: 'FY2025',
+              reporting_period: 'Year ended March 31, 2025',
+              statement_type: 'consolidated',
+              currency_unit: 'INR_CRORE',
+              revenue: 162990,
+              operating_profit: 34424,
+              net_profit: 26713,
+              total_debt: 0,
+              operating_cash_flow: 35694,
+              capex: 2237,
+              source_name: 'Infosys AR',
+              document_reference: 'INFY-AR-25',
+            },
+          ],
+          announcements: [],
+          available_documents: [],
+          calculated_metrics: {
+            symbol: 'INFY',
+            years_covered: ['FY2025'],
+            latest_fiscal_year: 'FY2025',
+            yearly_ratios: [
+              {
+                symbol: 'INFY',
+                fiscal_year: 'FY2025',
+                reporting_period: 'FY25',
+                statement_type: 'consolidated',
+                currency_unit: 'INR_CRORE',
+                is_banking_entity: false,
+                operating_margin_pct: 21.1,
+                net_profit_margin_pct: 16.4,
+                return_on_equity_pct: 27.8,
+                debt_to_equity: 0,
+                interest_coverage: 82.7,
+                current_ratio: 2.1,
+                cfo_to_pat_ratio: 1.34,
+                free_cash_flow: 33457,
+                missing_inputs: [],
+                source_name: 'Infosys AR',
+                document_reference: 'INFY-AR-25',
+                source_url: null,
+              },
+            ],
+            data_provenance_notes: [],
+          },
+          growth_analysis: { heading: 'Sales', deterministic_summary: 'Revenue ₹162,990 crore.', ai_explanation: null, supporting_chunk_ids: [] },
+          profitability_analysis: { heading: 'Prof', deterministic_summary: 'Operating margin 21.1%.', ai_explanation: null, supporting_chunk_ids: [] },
+          liquidity_and_leverage_analysis: { heading: 'Debt', deterministic_summary: 'Total debt 0.', ai_explanation: null, supporting_chunk_ids: [] },
+          cash_flow_analysis: { heading: 'CF', deterministic_summary: 'OCF ₹35,694 crore.', ai_explanation: null, supporting_chunk_ids: [] },
+          risk_and_commentary_analysis: { heading: 'Risks', deterministic_summary: 'Risks from AR.', ai_explanation: null, supporting_chunk_ids: ['r1'] },
+          ai_generated_summary: null,
+          ai_available: false,
+          ai_model_name: null,
+          retrieved_evidence: [
+            {
+              chunk_id: 'r1',
+              parent_chunk_id: null,
+              doc_id: 'INFY_AR',
+              symbol: 'INFY',
+              company_name: 'Infosys Limited',
+              title: 'Infosys Integrated Annual Report 2024-25',
+              doc_type: 'Annual Report',
+              fiscal_year: 'FY2025',
+              reporting_period: 'FY25',
+              section_path: 'Risk management > Talent supply',
+              page_start: 124,
+              page_end: 126,
+              chunk_type: 'narrative',
+              text: 'Skilled talent availability affects project delivery timelines across global markets.',
+              context_header: 'Risk management',
+              full_content: '',
+              parent_context: null,
+              kv_evidence: [],
+              er_evidence: [],
+              currency: 'INR',
+              unit: 'INR_CRORE',
+              source_name: 'Infosys IR',
+              document_reference: 'INFY-AR-25',
+              source_url: null,
+              bm25_score: 1,
+              dense_score: 1,
+              rrf_score: 0.03,
+              final_score: 0.9,
+            },
+          ],
+          citations: [],
+          citations_verified: false,
+          missing_data_warnings: [],
+          source_limitations: ['Information not found in the reviewed reports has not been estimated.'],
+          provenance_references: [],
+          error: null,
+        } as any,
+      }),
+    );
+
+    assert.ok(reportHtml.includes('Sales and earnings'));
+    assert.ok(reportHtml.includes('Profitability and performance'));
+    assert.ok(reportHtml.includes('Debt and financial position'));
+    assert.ok(reportHtml.includes('Important risks'));
+    assert.ok(reportHtml.includes('Talent supply'));
+    assert.ok(reportHtml.includes('Pages 124–126'));
+    assert.ok(reportHtml.includes('View detailed financial information'));
   } finally {
     await vite.close();
   }

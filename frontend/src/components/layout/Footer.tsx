@@ -70,6 +70,14 @@ export function Footer({ onNavigateSection }: FooterProps) {
                 </Link>
               </li>
               <li>
+                <Link
+                  to="/insurance"
+                  className="text-sage-dim hover:text-olive-light text-xs tracking-wide transition-colors"
+                >
+                  Insurance Analysis
+                </Link>
+              </li>
+              <li>
                 <a
                   href="#about"
                   onClick={(e) => {
@@ -116,7 +124,10 @@ export function Footer({ onNavigateSection }: FooterProps) {
             Independent academic research prototype · Not legal advice · Not affiliated with RBI, SEBI, or IRDAI.
           </p>
           <p className="font-mono text-sage-muted">
-            Always verify important decisions with official sources.
+            Always verify important decisions with official sources ·{' '}
+            <Link to="/admin/sources" className="hover:text-olive-light underline underline-offset-2">
+              Source Manager
+            </Link>
           </p>
         </div>
       </div>

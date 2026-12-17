@@ -1206,6 +1206,132 @@ def test_gemini_deadline_never_falls_below_10s_minimum(
     assert "400" not in ans.error
 
 
+def test_classify_gemini_error_distinguishes_429_503_and_504() -> None:
+    """Error classifier must distinguish quota exhaustion (429), service unavailable (503), and timeout (504)."""
+    from src.generation.generator import classify_gemini_error
+
+    assert classify_gemini_error(RuntimeError("429 RESOURCE_EXHAUSTED: Free tier quota exceeded")) == "quota_exhausted"
+    assert classify_gemini_error(RuntimeError("503 UNAVAILABLE: High demand")) == "service_unavailable"
+    assert classify_gemini_error(RuntimeError("504 DEADLINE_EXCEEDED: Deadline expired")) == "timeout"
+    assert classify_gemini_error(TimeoutError("The read operation timed out")) == "timeout"
+    assert classify_gemini_error(RuntimeError("401 UNAUTHENTICATED: API key invalid")) == "configuration"
+
+
+def test_quota_cooldown_pauses_repeated_calls_until_expiry(
+    sample_active_chunk: RetrievedChunk,
+) -> None:
+    """429 quota failure pauses repeated Gemini requests until cooldown expires; 503/504 do not."""
+    fake_clock = [100.0]
+
+    class _CountingClient:
+        def __init__(self) -> None:
+            self.models = self
+            self.calls: List[str] = []
+            self.mode = "429"
+
+        def generate_content(self, model: str, contents: str, config: Any = None) -> Any:
+            self.calls.append(model)
+            if self.mode == "429":
+                raise RuntimeError("429 RESOURCE_EXHAUSTED: Please retry in 72000s")
+            if self.mode == "503":
+                raise RuntimeError("503 UNAVAILABLE: high demand")
+
+            class _Resp:
+                text = f"Verified answer [Citation: {sample_active_chunk.chunk_id}]."
+
+            return _Resp()
+
+    client = _CountingClient()
+    gen = RegulatoryGenerator(
+        client=client,
+        max_retries=0,
+        quota_cooldown_seconds=120.0,
+        max_quota_cooldown_seconds=180.0,
+        time_fn=lambda: fake_clock[0],
+        fallback_models=[],
+    )
+
+    # 1. Initial 429 triggers cooldown
+    ans1 = gen.generate_answer("What is KYC?", [sample_active_chunk])
+    assert ans1.error is not None and "429" in ans1.error
+    assert len(client.calls) == 1
+    assert gen.is_in_quota_cooldown() is True
+
+    # 2. Subsequent requests during cooldown skip Gemini completely (0 extra API calls!)
+    fake_clock[0] += 30.0
+    text2, _m, cat2, err2 = gen.generate_text("Explain FY2025 results")
+    ans2 = gen.generate_answer("What is KYC?", [sample_active_chunk])
+    assert text2 == "" and cat2 == "quota_exhausted" and err2 is not None
+    assert ans2.error is not None and "429" in ans2.error
+    assert len(client.calls) == 1
+
+    # 3. After cooldown expires cleanly, Gemini is called again; 503 does NOT trigger quota cooldown
+    fake_clock[0] += 200.0
+    assert gen.is_in_quota_cooldown() is False
+    client.mode = "503"
+    _t3, _m3, cat3, _e3 = gen.generate_text("Retry during 503")
+    assert len(client.calls) == 2
+    assert cat3 == "service_unavailable"
+    assert gen.is_in_quota_cooldown() is False
+
+    # 4. Immediate retry after 503 succeeds
+    client.mode = "ok"
+    text4, _m4, cat4, err4 = gen.generate_text("Retry after 503")
+    assert len(client.calls) == 3
+    assert cat4 is None and err4 is None and "Verified answer" in text4
+
+
+def test_generate_text_retries_503_504_bounded_and_skips_429_retries() -> None:
+    """Shared generate_text must do bounded retries on 503/504, and never retry 429 repeatedly."""
+    recorded_delays: List[float] = []
+    fake_clock = [0.0]
+
+    def _sleep(sec: float) -> None:
+        recorded_delays.append(sec)
+        fake_clock[0] += sec
+
+    # 1. 503 then 504 then success on attempt 3
+    mock_transient = MockMultiCallGeminiClient([
+        DummyAPIError(503, "503 UNAVAILABLE: High demand"),
+        TimeoutError("504 DEADLINE_EXCEEDED"),
+        "Infosys FY2025 summary [Citation: infy_1].",
+    ])
+    gen_transient = RegulatoryGenerator(
+        client=mock_transient,
+        max_retries=2,
+        base_backoff_seconds=1.0,
+        jitter_ratio=0.0,
+        sleep_fn=_sleep,
+        time_fn=lambda: fake_clock[0],
+        fallback_models=[],
+    )
+    txt, _model, cat, err = gen_transient.generate_text("Summarize FY2025")
+    assert mock_transient.call_count == 3
+    assert recorded_delays == [1.0, 2.0]
+    assert cat is None and err is None
+    assert "Infosys FY2025 summary" in txt
+
+    # 2. 429 quota error must NOT retry repeatedly even with max_retries=2
+    mock_429 = MockMultiCallGeminiClient([
+        DummyAPIError(429, "429 RESOURCE_EXHAUSTED: Free tier quota exceeded"),
+        "Should never reach attempt 2",
+    ])
+    delays_429: List[float] = []
+    gen_429 = RegulatoryGenerator(
+        client=mock_429,
+        max_retries=2,
+        base_backoff_seconds=1.0,
+        sleep_fn=lambda s: delays_429.append(s),
+        fallback_models=[],
+    )
+    txt2, _model2, cat2, err2 = gen_429.generate_text("Summarize FY2025")
+    assert mock_429.call_count == 1
+    assert delays_429 == []
+    assert txt2 == "" and cat2 == "quota_exhausted"
+    assert err2 is not None and "429" in err2
+    assert gen_429.is_in_quota_cooldown() is True
+
+
 
 
 

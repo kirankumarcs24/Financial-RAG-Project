@@ -1154,3 +1154,5 @@ def seed_verified_companies(db: CompanyDatabase) -> None:
         db.ingest_financial_statement_validated(stmt)
     for ann in get_verified_announcements():
         db.upsert_announcement(ann)
+    from src.company.seed_data_extended import seed_extended_companies
+    seed_extended_companies(db)

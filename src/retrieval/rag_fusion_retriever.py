@@ -113,11 +113,17 @@ class RAGFusionRetriever:
         rerank: bool = False,
         reranker: Optional[CrossEncoderReranker] = None,
         use_multi_query: bool = True,
+        doc_type: Optional[str] = None,
+        status_filter: Optional[str] = None,
+        expand_query: bool = False,
     ) -> RAGFusionResult:
         """Execute multi-query RAG-Fusion retrieval with RRF ranking and safe fallback."""
+        from src.regulatory.query_enhancer import expand_regulatory_query, filter_and_rank_by_lifecycle
+
         k_retrieve = top_k if top_k is not None else settings.top_k
-        fetch_limit = max(k_retrieve * 2, 50)
+        fetch_limit = max(k_retrieve * 3, 60) if (doc_type or status_filter) else max(k_retrieve * 2, 50)
         norm_regulator = regulator.strip().upper() if isinstance(regulator, str) and regulator.strip() else None
+        effective_withdrawn = include_withdrawn or bool(status_filter)
 
         # 1. Generate query variants while preserving original question first
         queries_used: List[str] = [query]
@@ -154,16 +160,17 @@ class RAGFusionRetriever:
         )
 
         for q in queries_used:
+            q_for_search = expand_regulatory_query(q) if expand_query else q
             if has_split_indexers:
                 bm25_ok = False
                 dense_ok = False
 
                 try:
                     bm25_hits = self.hybrid_retriever.bm25_indexer.search(
-                        query=q,
+                        query=q_for_search,
                         top_k=fetch_limit,
                         regulator=norm_regulator,
-                        include_withdrawn=include_withdrawn,
+                        include_withdrawn=effective_withdrawn,
                     )
                     bm25_ok = True
                     successful_retrievals += 1
@@ -197,10 +204,10 @@ class RAGFusionRetriever:
 
                 try:
                     dense_hits = self.hybrid_retriever.dense_indexer.search(
-                        query=q,
+                        query=q_for_search,
                         top_k=fetch_limit,
                         regulator=norm_regulator,
-                        include_withdrawn=include_withdrawn,
+                        include_withdrawn=effective_withdrawn,
                     )
                     dense_ok = True
                     successful_retrievals += 1
@@ -346,12 +353,20 @@ class RAGFusionRetriever:
                     metadata=base_obj.metadata,
                 )
 
-            if not include_withdrawn and chunk.status.lower() == "withdrawn":
+            if not effective_withdrawn and chunk.status.lower() in {"withdrawn", "superseded"}:
                 continue
             if norm_regulator and chunk.regulator.upper() != norm_regulator:
                 continue
 
             fused_chunks.append(chunk)
+
+        fused_chunks = filter_and_rank_by_lifecycle(
+            fused_chunks,
+            doc_type=doc_type,
+            include_withdrawn=include_withdrawn,
+            status_filter=status_filter,
+            prefer_active_first=not bool(status_filter),
+        )
 
         # 5. Optional cross-encoder reranking or top-K slicing
         if rerank:

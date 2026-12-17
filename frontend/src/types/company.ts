@@ -5,16 +5,29 @@
 
 export type ValidationStatus = 'verified' | 'needs_review' | 'rejected';
 
+export type AvailabilityStage =
+  | 'profile_only'
+  | 'financials_only'
+  | 'partial_coverage'
+  | 'indexed'
+  | 'processing_required';
+
 export interface CompanyDataAvailability {
   profile_available: boolean;
   financial_data_available: boolean;
   annual_reports_indexed: boolean;
   announcements_available: boolean;
+  partial_report_coverage?: boolean;
+  processing_required?: boolean;
   last_available_fiscal_year: string | null;
   financial_years_count: number;
   needs_review_count?: number;
   indexed_documents_count: number;
   announcements_count: number;
+  bm25_pages_indexed?: number;
+  dense_pages_indexed?: number;
+  total_report_pages?: number;
+  availability_stage?: AvailabilityStage;
 }
 
 export interface CompanyProfile {
@@ -148,6 +161,9 @@ export interface CompanyDocumentRecord {
   download_note?: string | null;
   file_sha256?: string | null;
   page_count?: number | null;
+  bm25_pages_indexed?: number | null;
+  dense_pages_indexed?: number | null;
+  coverage_type?: string | null;
 }
 
 export interface AcquisitionRecord {

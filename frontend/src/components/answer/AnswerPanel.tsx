@@ -38,6 +38,9 @@ export function AnswerPanel({
     error,
     retrieval_time_ms,
     generation_time_ms,
+    resolved_mode,
+    mode_notice,
+    effective_query,
   } = response;
 
   const [copied, setCopied] = useState(false);
@@ -204,7 +207,15 @@ export function AnswerPanel({
           abstained={abstained}
           validation={citation_validation}
           citations={uniqueCitations}
+          resolvedMode={resolved_mode}
+          modeNotice={mode_notice}
         />
+      )}
+
+      {effective_query && effective_query !== response.question && (
+        <p className="text-[11px] font-mono text-sage-dim bg-obsidian-soft border border-charcoal-line px-3 py-1.5 rounded-sm">
+          Interpreted with prior context: {effective_query}
+        </p>
       )}
 
       {/* Grounded Consolidated Answer */}
@@ -215,6 +226,8 @@ export function AnswerPanel({
             suppressIntroHeadings={SUPPRESSED_INTRO_HEADINGS}
             renderCitation={renderRegulatoryCitation}
             isHighlightedHeading={isExampleHeading}
+            splitLongParagraphs
+            highlightKeyFacts
             renderHeadingBadge={(headingText) =>
               isExampleHeading(headingText) ? (
                 <span className="ml-2 inline-block align-middle text-[10px] font-sans font-normal px-2 py-0.5 rounded-full bg-olive-wash border border-olive/40 text-olive-light">

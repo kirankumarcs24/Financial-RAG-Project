@@ -11,7 +11,7 @@ from src.api.company_router import (
     handle_company_search,
 )
 from src.company.database import CompanyDatabase
-from src.company.models import FinancialStatementRecord
+from src.company.models import CompanyProfile, FinancialStatementRecord
 from src.company.seed_data import get_verified_company_profiles, seed_verified_companies
 
 
@@ -133,7 +133,28 @@ def test_company_without_financials_opens_honestly_and_never_inherits_infosys(tm
     try:
         seed_verified_companies(db)
 
+        # Seeded extended companies have verified financials only (annual reports not yet indexed)
         for sym in ("WIPRO", "TCS", "ICICIBANK", "M&M"):
+            prof = handle_company_profile(sym, db)
+            assert prof.profile.symbol == sym
+            assert prof.data_availability.profile_available is True
+            assert prof.data_availability.financial_data_available is True
+            assert prof.data_availability.annual_reports_indexed is False
+            assert prof.data_availability.availability_stage == "financials_only"
+
+        # Profile-only companies without financial statements report unavailability and never inherit INFY
+        for sym, name in (("PROFILEA", "Profile Only Alpha Ltd"), ("PROFILEB", "Profile Only Beta Ltd")):
+            db.upsert_company(
+                CompanyProfile(
+                    symbol=sym,
+                    name=name,
+                    exchange="NSE",
+                    sector="Information Technology",
+                    industry="IT Services",
+                    source_name="NSE Directory",
+                    document_reference="Unit Test Fixture",
+                )
+            )
             prof = handle_company_profile(sym, db)
             assert prof.profile.symbol == sym
             assert prof.data_availability.profile_available is True
@@ -170,10 +191,10 @@ def test_company_without_financials_opens_honestly_and_never_inherits_infosys(tm
             "FY2025",
         ]
 
-        # Inserting a record for TCS must never leak into WIPRO
+        # Inserting a record for PROFILEA must never leak into PROFILEB
         db.upsert_financial_statement(
             FinancialStatementRecord(
-                symbol="TCS",
+                symbol="PROFILEA",
                 fiscal_year="FY2025",
                 fiscal_year_end="2025-03-31",
                 reporting_period="Year ended March 31, 2025",
@@ -182,8 +203,8 @@ def test_company_without_financials_opens_honestly_and_never_inherits_infosys(tm
                 document_reference="Unit Isolation Check",
             )
         )
-        assert db.get_company_availability("TCS").financial_data_available is True
-        assert db.get_company_availability("WIPRO").financial_data_available is False
-        assert handle_company_financials("WIPRO", db).statements == []
+        assert db.get_company_availability("PROFILEA").financial_data_available is True
+        assert db.get_company_availability("PROFILEB").financial_data_available is False
+        assert handle_company_financials("PROFILEB", db).statements == []
     finally:
         db.close()

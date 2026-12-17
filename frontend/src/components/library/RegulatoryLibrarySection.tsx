@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { ArrowUpRight, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowUpRight, AlertTriangle, CheckCircle2, Clock3 } from 'lucide-react';
 import { useScrollReveal } from '../../hooks/useScrollReveal';
-import type { RegulatorFilter } from '../../types/api';
+import { fetchPublicRegulatorySources } from '../../api/client';
+import type { RegulatorFilter, RegulatorySourceItem } from '../../types/api';
 
 export interface LibraryDocument {
   id: string;
@@ -10,11 +11,53 @@ export interface LibraryDocument {
   year: string;
   publicationDate: string;
   docType: string;
-  status: 'active' | 'withdrawn';
+  status: 'active' | 'withdrawn' | 'superseded' | 'proposed';
   referenceNumber: string;
   pageCount: number;
   summary: string;
   sampleQuestion: string;
+}
+
+const DOC_TYPE_LABELS: Record<string, string> = {
+  master_direction: 'Master Direction',
+  master_circular: 'Master Circular',
+  regulation: 'Regulations',
+  circular: 'Circular',
+  notification: 'Notification',
+  guideline: 'Guideline',
+  consultation_paper: 'Consultation Paper',
+  faq: 'FAQ',
+  enforcement_order: 'Order / Enforcement',
+};
+
+function mapSourceItemToLibraryDoc(item: RegulatorySourceItem): LibraryDocument | null {
+  const existing = LIBRARY_DOCUMENTS.find((d) => d.id === item.doc_id);
+  if (existing) {
+    return {
+      ...existing,
+      pageCount: item.page_count || existing.pageCount,
+      publicationDate: item.publication_date || existing.publicationDate,
+      status: (item.status as LibraryDocument['status']) || existing.status,
+    };
+  }
+  const reg = item.regulator.toUpperCase();
+  if (reg !== 'RBI' && reg !== 'SEBI' && reg !== 'IRDAI') return null;
+  const pubDate = item.publication_date || 'Official filing';
+  const yearMatch = pubDate.match(/(19|20)\d{2}/);
+  const st = (item.status || 'active').toLowerCase() as LibraryDocument['status'];
+  return {
+    id: item.doc_id,
+    regulator: reg,
+    title: item.title,
+    year: yearMatch ? yearMatch[0] : 'Latest',
+    publicationDate: pubDate,
+    docType: DOC_TYPE_LABELS[item.doc_type] ?? item.doc_type,
+    status: st,
+    referenceNumber: item.reference_number || item.doc_id,
+    pageCount: item.page_count || 0,
+    summary: `Indexed official ${reg} ${DOC_TYPE_LABELS[item.doc_type] ?? 'document'} available for plain-English regulatory Q&A.${item.effective_date ? ` Effective: ${item.effective_date}.` : ''}`,
+    sampleQuestion: `What are the main requirements in ${item.title}?`,
+  };
 }
 
 /** Ground-truth metadata matching the actual indexed official documents. */
@@ -86,8 +129,29 @@ interface RegulatoryLibrarySectionProps {
 export function RegulatoryLibrarySection({ onQueryDocument }: RegulatoryLibrarySectionProps) {
   const { ref: revealRef, visible } = useScrollReveal<HTMLElement>(0.05);
   const [authorityFilter, setAuthorityFilter] = useState<'ALL' | 'RBI' | 'SEBI' | 'IRDAI'>('ALL');
+  const [documents, setDocuments] = useState<LibraryDocument[]>(LIBRARY_DOCUMENTS);
 
-  const filteredDocs = LIBRARY_DOCUMENTS.filter(
+  useEffect(() => {
+    let cancelled = false;
+    fetchPublicRegulatorySources()
+      .then((res) => {
+        if (cancelled || !Array.isArray(res.sources) || res.sources.length === 0) return;
+        const mapped = res.sources
+          .map(mapSourceItemToLibraryDoc)
+          .filter((d): d is LibraryDocument => d !== null);
+        if (mapped.length > 0) {
+          setDocuments(mapped);
+        }
+      })
+      .catch(() => {
+        // Offline / unit-test fallback preserves baseline LIBRARY_DOCUMENTS cleanly
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const filteredDocs = documents.filter(
     (doc) => authorityFilter === 'ALL' || doc.regulator === authorityFilter,
   );
 
@@ -106,7 +170,7 @@ export function RegulatoryLibrarySection({ onQueryDocument }: RegulatoryLibraryS
               Regulatory Library
             </h2>
             <p className="text-sm sm:text-base text-sage-support leading-relaxed">
-              Every regulatory answer comes only from the four official RBI, SEBI, and IRDAI documents
+              Every official regulatory answer draws only from the verified RBI, SEBI, and IRDAI documents
               below. Each question pulls the most relevant pages rather than summarizing an entire PDF.
             </p>
           </div>
@@ -125,7 +189,7 @@ export function RegulatoryLibrarySection({ onQueryDocument }: RegulatoryLibraryS
                       : 'bg-charcoal border-charcoal-line text-sage-dim hover:border-charcoal-ink hover:text-sage-support'
                   }`}
                 >
-                  {auth === 'ALL' ? 'All (4)' : auth}
+                  {auth === 'ALL' ? `All (${documents.length})` : auth}
                 </button>
               );
             })}
@@ -135,7 +199,8 @@ export function RegulatoryLibrarySection({ onQueryDocument }: RegulatoryLibraryS
         {/* Seamless Archive Entries separated by spacing and subtle charcoal surfaces */}
         <div className="space-y-4">
           {filteredDocs.map((doc) => {
-            const isWithdrawn = doc.status === 'withdrawn';
+            const isWithdrawn = doc.status === 'withdrawn' || doc.status === 'superseded';
+            const isProposed = doc.status === 'proposed';
             return (
               <article
                 key={doc.id}
@@ -158,7 +223,12 @@ export function RegulatoryLibrarySection({ onQueryDocument }: RegulatoryLibraryS
                     {isWithdrawn ? (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono uppercase tracking-wider rounded-sm border border-warning-border bg-warning-bg text-warning-text">
                         <AlertTriangle className="h-3 w-3 shrink-0" />
-                        Withdrawn
+                        {doc.status === 'superseded' ? 'Superseded' : 'Withdrawn'}
+                      </span>
+                    ) : isProposed ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono uppercase tracking-wider rounded-sm border border-charcoal-line bg-charcoal text-sage-support">
+                        <Clock3 className="h-3 w-3 shrink-0" />
+                        Proposed
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono uppercase tracking-wider rounded-sm border border-olive/35 bg-olive-wash text-olive-light">

@@ -52,3 +52,6 @@ data/company/qdrant_db/
 data/company/processed/
 data/company/raw_pdfs/
 data/company/*.db
+
+# Local regulatory registry database
+data/regulatory_sources.db

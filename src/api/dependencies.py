@@ -16,6 +16,10 @@ from src.company.database import CompanyDatabase
 from src.company.report_builder import CompanyReportBuilder
 from src.company.seed_data import seed_verified_companies
 from src.generation.generator import RegulatoryGenerator
+from src.insurance.chat_assistant import InMemoryInsuranceChatStore
+from src.insurance.insurance_rag import InMemoryPolicyStore
+from src.regulatory.source_registry import RegulatorySourceRegistry
+from src.regulatory.user_doc_store import InMemoryUserRegDocStore
 from src.retrieval.hybrid_retriever import HybridRetriever
 from src.retrieval.query_generator import MultiQueryGenerator
 
@@ -30,12 +34,20 @@ _query_generator: Optional[MultiQueryGenerator] = None
 _company_db: Optional[CompanyDatabase] = None
 _company_rag: Optional[CompanyRAG] = None
 _company_report_builder: Optional[CompanyReportBuilder] = None
+_insurance_store: Optional[InMemoryPolicyStore] = None
+_insurance_chat_store: Optional[InMemoryInsuranceChatStore] = None
+_regulatory_registry: Optional[RegulatorySourceRegistry] = None
+_user_reg_doc_store: Optional[InMemoryUserRegDocStore] = None
 _retriever_lock = threading.Lock()
 _generator_lock = threading.Lock()
 _query_generator_lock = threading.Lock()
 _company_db_lock = threading.Lock()
 _company_rag_lock = threading.Lock()
 _company_report_lock = threading.Lock()
+_insurance_store_lock = threading.Lock()
+_insurance_chat_store_lock = threading.Lock()
+_regulatory_registry_lock = threading.Lock()
+_user_reg_doc_store_lock = threading.Lock()
 
 
 def get_retriever() -> HybridRetriever:
@@ -108,9 +120,49 @@ def get_company_report_builder() -> CompanyReportBuilder:
     return _company_report_builder
 
 
+def get_insurance_store() -> InMemoryPolicyStore:
+    """Return the isolated in-memory store for uploaded insurance policies."""
+    global _insurance_store
+    if _insurance_store is None:
+        with _insurance_store_lock:
+            if _insurance_store is None:
+                _insurance_store = InMemoryPolicyStore()
+    return _insurance_store
+
+
+def get_insurance_chat_store() -> InMemoryInsuranceChatStore:
+    """Return the isolated in-memory store for conversational insurance threads."""
+    global _insurance_chat_store
+    if _insurance_chat_store is None:
+        with _insurance_chat_store_lock:
+            if _insurance_chat_store is None:
+                _insurance_chat_store = InMemoryInsuranceChatStore()
+    return _insurance_chat_store
+
+
+def get_regulatory_registry() -> RegulatorySourceRegistry:
+    """Return the RegulatorySourceRegistry singleton (SQLite catalog + baseline docs)."""
+    global _regulatory_registry
+    if _regulatory_registry is None:
+        with _regulatory_registry_lock:
+            if _regulatory_registry is None:
+                _regulatory_registry = RegulatorySourceRegistry()
+    return _regulatory_registry
+
+
+def get_user_reg_doc_store() -> InMemoryUserRegDocStore:
+    """Return the isolated in-memory store for user-uploaded regulatory PDFs."""
+    global _user_reg_doc_store
+    if _user_reg_doc_store is None:
+        with _user_reg_doc_store_lock:
+            if _user_reg_doc_store is None:
+                _user_reg_doc_store = InMemoryUserRegDocStore()
+    return _user_reg_doc_store
+
+
 def reset_singletons() -> None:
     """Reset cached singletons — used only during testing."""
-    global _retriever, _generator, _query_generator, _company_db, _company_rag, _company_report_builder
+    global _retriever, _generator, _query_generator, _company_db, _company_rag, _company_report_builder, _insurance_store, _insurance_chat_store, _regulatory_registry, _user_reg_doc_store
     with _retriever_lock:
         _retriever = None
     with _generator_lock:
@@ -119,6 +171,14 @@ def reset_singletons() -> None:
         _query_generator = None
     with _company_report_lock:
         _company_report_builder = None
+    with _insurance_store_lock:
+        _insurance_store = None
+    with _insurance_chat_store_lock:
+        _insurance_chat_store = None
+    with _regulatory_registry_lock:
+        _regulatory_registry = None
+    with _user_reg_doc_store_lock:
+        _user_reg_doc_store = None
     with _company_rag_lock:
         if _company_rag is not None:
             _company_rag.close()

@@ -28,7 +28,10 @@ export function CitationList({ citations, onCitationClick, activeChunkId }: Cita
       <ol className="space-y-2.5">
         {uniqueCitations.map((cit, idx) => {
           const isActive = activeChunkId?.trim().toLowerCase() === cit.chunk_id.trim().toLowerCase();
-          const isWithdrawn = cit.status === 'withdrawn';
+          const st = (cit.status || 'active').toLowerCase();
+          const isWithdrawn = st === 'withdrawn' || st === 'superseded';
+          const isProposed = st === 'proposed';
+          const isUserDoc = cit.source_origin === 'user_uploaded' || st === 'user_provided';
 
           return (
             <li key={`${cit.chunk_id}-${idx}`}>
@@ -71,6 +74,16 @@ export function CitationList({ citations, onCitationClick, activeChunkId }: Cita
                             Replaced Rule (Historical)
                           </span>
                         )}
+                        {isProposed && (
+                          <span className="ml-2 inline-block text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-sm bg-charcoal border border-charcoal-line text-sage-support">
+                            Proposed / Draft
+                          </span>
+                        )}
+                        {isUserDoc && (
+                          <span className="ml-2 inline-block text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded-sm bg-charcoal border border-olive/40 text-olive-light">
+                            User-Provided PDF (Unverified)
+                          </span>
+                        )}
                       </p>
                       <ArrowUpRight className="h-3.5 w-3.5 text-sage-dim shrink-0 mt-0.5" strokeWidth={1.5} />
                     </div>
@@ -103,6 +116,16 @@ export function CitationList({ citations, onCitationClick, activeChunkId }: Cita
                         <span className="inline-flex items-center gap-1 text-warning-text">
                           <FileWarning className="h-3 w-3" strokeWidth={1.75} />
                           Replaced rule — no longer active today
+                        </span>
+                      ) : isUserDoc ? (
+                        <span className="inline-flex items-center gap-1 text-sage-support">
+                          <FileWarning className="h-3 w-3" strokeWidth={1.75} />
+                          User-uploaded document — not part of the verified official corpus
+                        </span>
+                      ) : isProposed ? (
+                        <span className="inline-flex items-center gap-1 text-sage-support">
+                          <FileWarning className="h-3 w-3" strokeWidth={1.75} />
+                          Proposed consultation / draft — not yet final binding law
                         </span>
                       ) : cit.is_valid ? (
                         <span className="inline-flex items-center gap-1 text-olive-light">

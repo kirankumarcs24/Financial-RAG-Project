@@ -8,6 +8,8 @@ interface ValidationBadgeProps {
   abstained: boolean;
   validation: CitationValidationResponse | null;
   citations?: CitationResponse[];
+  resolvedMode?: 'regulatory_interpretation' | 'general_education';
+  modeNotice?: string | null;
 }
 
 function WithdrawnNoticeList({ notices }: { notices: WithdrawnDocumentNotice[] }) {
@@ -38,11 +40,30 @@ export function ValidationBadge({
   abstained,
   validation,
   citations = [],
+  resolvedMode = 'regulatory_interpretation',
+  modeNotice = null,
 }: ValidationBadgeProps) {
   const withdrawnNotices = useMemo(
     () => groupWithdrawnWarningsByDocument(validation?.withdrawn_warnings ?? [], citations),
     [validation?.withdrawn_warnings, citations],
   );
+
+  if (resolvedMode === 'general_education') {
+    return (
+      <div className="flex items-start gap-3 bg-olive-wash/40 border border-olive/35 p-3.5 rounded-md">
+        <ShieldCheck className="h-4 w-4 text-olive-light mt-0.5 shrink-0" strokeWidth={1.75} />
+        <div>
+          <span className="text-[11px] font-medium bg-olive-wash border border-olive/40 text-olive-light px-2 py-0.5 rounded-sm">
+            General Financial Education
+          </span>
+          <p className="text-xs text-sage-support mt-1 leading-relaxed">
+            {modeNotice ||
+              'This is an educational overview of a general financial concept, not a clause-level citation to a binding regulatory circular.'}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (abstained) {
     return (

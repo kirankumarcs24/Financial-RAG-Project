@@ -6,7 +6,7 @@ import { SECTIONS, scrollToSection, type SectionId } from '../../hooks/useActive
 
 interface NavbarProps {
   activeSection: SectionId;
-  activeRoute?: 'regulatory' | 'company';
+  activeRoute?: 'regulatory' | 'company' | 'insurance';
   onNavigateSection?: (id: SectionId) => void;
 }
 
@@ -59,13 +59,13 @@ export function Navbar({
           handleNavClick(item.id);
         }}
         aria-current={isActive ? 'page' : undefined}
-        className={`relative px-3.5 lg:px-4 py-2 text-xs font-medium uppercase tracking-editorial transition-colors duration-200 whitespace-nowrap ${
+        className={`relative px-2.5 xl:px-3.5 py-2 text-xs font-medium uppercase tracking-editorial transition-colors duration-200 whitespace-nowrap ${
           isActive ? 'text-sage-ink font-semibold' : 'text-sage-dim hover:text-olive-light'
         }`}
       >
         {item.label}
         <span
-          className={`absolute left-3.5 right-3.5 bottom-0.5 h-[1.5px] transition-all duration-200 ${
+          className={`absolute left-2.5 right-2.5 xl:left-3.5 xl:right-3.5 bottom-0.5 h-[1.5px] transition-all duration-200 ${
             isActive ? 'bg-olive opacity-100' : 'bg-olive opacity-0'
           }`}
         />
@@ -110,7 +110,7 @@ export function Navbar({
             <Link
               to="/company"
               aria-current={activeRoute === 'company' ? 'page' : undefined}
-              className={`relative px-3.5 lg:px-4 py-2 text-xs font-medium uppercase tracking-editorial transition-colors duration-200 whitespace-nowrap ${
+              className={`relative px-2.5 xl:px-3.5 py-2 text-xs font-medium uppercase tracking-editorial transition-colors duration-200 whitespace-nowrap ${
                 activeRoute === 'company'
                   ? 'text-sage-ink font-semibold'
                   : 'text-sage-dim hover:text-olive-light'
@@ -118,8 +118,24 @@ export function Navbar({
             >
               Company Analysis
               <span
-                className={`absolute left-3.5 right-3.5 bottom-0.5 h-[1.5px] transition-all duration-200 ${
+                className={`absolute left-2.5 right-2.5 xl:left-3.5 xl:right-3.5 bottom-0.5 h-[1.5px] transition-all duration-200 ${
                   activeRoute === 'company' ? 'bg-olive opacity-100' : 'bg-olive opacity-0'
+                }`}
+              />
+            </Link>
+            <Link
+              to="/insurance"
+              aria-current={activeRoute === 'insurance' ? 'page' : undefined}
+              className={`relative px-2.5 xl:px-3.5 py-2 text-xs font-medium uppercase tracking-editorial transition-colors duration-200 whitespace-nowrap ${
+                activeRoute === 'insurance'
+                  ? 'text-sage-ink font-semibold'
+                  : 'text-sage-dim hover:text-olive-light'
+              }`}
+            >
+              Insurance Analysis
+              <span
+                className={`absolute left-2.5 right-2.5 xl:left-3.5 xl:right-3.5 bottom-0.5 h-[1.5px] transition-all duration-200 ${
+                  activeRoute === 'insurance' ? 'bg-olive opacity-100' : 'bg-olive opacity-0'
                 }`}
               />
             </Link>
@@ -160,6 +176,17 @@ export function Navbar({
               }`}
             >
               Company Analysis
+            </Link>
+            <Link
+              to="/insurance"
+              onClick={() => setMenuOpen(false)}
+              className={`px-3 py-2.5 text-xs font-medium uppercase tracking-wider rounded-sm transition-colors ${
+                activeRoute === 'insurance'
+                  ? 'bg-charcoal-elevated text-sage-ink border-l-2 border-olive font-semibold'
+                  : 'text-sage-support hover:text-olive-light hover:bg-charcoal-elevated/60'
+              }`}
+            >
+              Insurance Analysis
             </Link>
             {aboutSection && renderSectionLink(aboutSection, true)}
             <div className="pt-3 mt-2 sm:hidden px-3">

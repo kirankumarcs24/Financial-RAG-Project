@@ -248,9 +248,6 @@ export function FinancialTrendsPanel({
       {/* Header + Beginner-Friendly Basis Switcher */}
       <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-olive-light">
-            Step 3 · Financial Performance
-          </p>
           <h2
             id="financial-trends-heading"
             className="font-serif text-2xl sm:text-[1.65rem] font-normal text-sage-ink"

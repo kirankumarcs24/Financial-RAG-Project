@@ -52,6 +52,26 @@ class AskRequest(BaseModel):
         default=False,
         description="Whether to apply optional cross-encoder reranking after RRF fusion.",
     )
+    doc_type: Optional[str] = Field(
+        default=None,
+        description="Optional filter by regulatory document type (e.g. master_direction, master_circular, regulation, circular, consultation_paper, guideline).",
+    )
+    status_filter: Optional[str] = Field(
+        default=None,
+        description="Optional lifecycle status filter: active, proposed, superseded, withdrawn.",
+    )
+    user_doc_id: Optional[str] = Field(
+        default=None,
+        description="Optional session ID of a user-uploaded PDF to query alongside or separately from official documents.",
+    )
+    answer_mode: Literal["auto", "regulatory_interpretation", "general_education"] = Field(
+        default="auto",
+        description="Answer mode: 'auto', 'regulatory_interpretation' (strict evidence), or 'general_education'.",
+    )
+    conversation_history: List[Dict[str, str]] = Field(
+        default_factory=list,
+        description="Optional prior Q&A turns used to interpret follow-up regulatory questions.",
+    )
 
     @field_validator("question")
     @classmethod
@@ -92,6 +112,10 @@ class CitationResponse(BaseModel):
     status: str
     is_valid: bool
     validation_errors: List[str]
+    source_origin: str = "official_corpus"
+    doc_type: Optional[str] = None
+    publication_date: Optional[str] = None
+    effective_date: Optional[str] = None
 
 
 class CitationValidationResponse(BaseModel):
@@ -132,6 +156,10 @@ class AskResponse(BaseModel):
         default=False,
         description="True when multi-query expansion fell back to single-query retrieval.",
     )
+    resolved_mode: Literal["regulatory_interpretation", "general_education"] = "regulatory_interpretation"
+    mode_notice: Optional[str] = None
+    user_doc_id: Optional[str] = None
+    effective_query: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -155,6 +183,12 @@ class GenerateRequest(BaseModel):
         default=False,
         description="Whether withdrawn chunks among chunk_ids are permitted.",
     )
+    user_doc_id: Optional[str] = Field(
+        default=None,
+        description="Optional user-uploaded document ID if chunk_ids include uploaded PDF excerpts.",
+    )
+    answer_mode: Literal["auto", "regulatory_interpretation", "general_education"] = "auto"
+    conversation_history: List[Dict[str, str]] = Field(default_factory=list)
 
     @field_validator("question")
     @classmethod
@@ -197,6 +231,26 @@ class RetrieveRequest(BaseModel):
     rerank: bool = Field(
         default=False,
         description="Whether to apply optional cross-encoder reranking after RRF fusion.",
+    )
+    doc_type: Optional[str] = Field(
+        default=None,
+        description="Optional filter by regulatory document type (e.g. master_direction, master_circular, regulation, circular, consultation_paper, guideline).",
+    )
+    status_filter: Optional[str] = Field(
+        default=None,
+        description="Optional lifecycle status filter: active, proposed, superseded, withdrawn.",
+    )
+    user_doc_id: Optional[str] = Field(
+        default=None,
+        description="Optional session ID of a user-uploaded PDF to query alongside or separately from official documents.",
+    )
+    answer_mode: Literal["auto", "regulatory_interpretation", "general_education"] = Field(
+        default="auto",
+        description="Answer mode: 'auto', 'regulatory_interpretation' (strict evidence), or 'general_education'.",
+    )
+    conversation_history: List[Dict[str, str]] = Field(
+        default_factory=list,
+        description="Optional prior Q&A turns used to interpret follow-up regulatory questions.",
     )
 
     @field_validator("question")
@@ -244,6 +298,11 @@ class ChunkMetadata(BaseModel):
     dense_score: Optional[float]
     rrf_score: float
     final_score: float
+    source_origin: str = "official_corpus"
+    doc_type: Optional[str] = None
+    publication_date: Optional[str] = None
+    effective_date: Optional[str] = None
+    version: Optional[str] = None
 
 
 class RetrieveResponse(BaseModel):
@@ -263,6 +322,10 @@ class RetrieveResponse(BaseModel):
         default=False,
         description="True when multi-query expansion fell back to single-query retrieval.",
     )
+    resolved_mode: Literal["regulatory_interpretation", "general_education"] = "regulatory_interpretation"
+    mode_notice: Optional[str] = None
+    user_doc_id: Optional[str] = None
+    effective_query: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------

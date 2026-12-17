@@ -162,6 +162,9 @@ class HybridRetriever:
         include_withdrawn: bool = False,
         rerank: bool = False,
         reranker: Optional[CrossEncoderReranker] = None,
+        doc_type: Optional[str] = None,
+        status_filter: Optional[str] = None,
+        expand_query: bool = False,
     ) -> List[RetrievedChunk]:
         """Perform hybrid retrieval combining BM25 and Qdrant with RRF fusion.
 
@@ -169,30 +172,36 @@ class HybridRetriever:
             query: User search query string.
             top_k: Number of chunks to retrieve (defaults to settings.top_k = 25).
             regulator: Filter by regulator ('RBI', 'SEBI', 'IRDAI').
-            include_withdrawn: Whether to include withdrawn regulatory documents.
+            include_withdrawn: Whether to include withdrawn/superseded regulatory documents.
             rerank: Whether to apply cross-encoder reranking.
             reranker: Optional custom CrossEncoderReranker instance.
+            doc_type: Optional regulatory document type filter.
+            status_filter: Optional lifecycle status filter.
+            expand_query: Whether to expand synonyms/abbreviations/typos before searching.
 
         Returns:
             List of RetrievedChunk instances ranked by final score.
         """
+        from src.regulatory.query_enhancer import expand_regulatory_query, filter_and_rank_by_lifecycle
+
         k_retrieve = top_k if top_k is not None else settings.top_k
-        fetch_limit = max(k_retrieve * 2, 50)
+        fetch_limit = max(k_retrieve * 3, 60) if (doc_type or status_filter) else max(k_retrieve * 2, 50)
+        search_query = expand_regulatory_query(query) if expand_query else query
 
         # 1. BM25 Sparse Search
         bm25_hits = self.bm25_indexer.search(
-            query=query,
+            query=search_query,
             top_k=fetch_limit,
             regulator=regulator,
-            include_withdrawn=include_withdrawn,
+            include_withdrawn=include_withdrawn or bool(status_filter),
         )
 
         # 2. Qdrant Dense Search
         dense_hits = self.dense_indexer.search(
-            query=query,
+            query=search_query,
             top_k=fetch_limit,
             regulator=regulator,
-            include_withdrawn=include_withdrawn,
+            include_withdrawn=include_withdrawn or bool(status_filter),
         )
 
         # 3. Reciprocal Rank Fusion (RRF)
@@ -257,6 +266,15 @@ class HybridRetriever:
             )
             for cand in sorted_candidates
         ]
+
+        # 5.5 Apply doc_type / lifecycle filtering and active-first ordering
+        results = filter_and_rank_by_lifecycle(
+            results,
+            doc_type=doc_type,
+            include_withdrawn=include_withdrawn,
+            status_filter=status_filter,
+            prefer_active_first=not bool(status_filter),
+        )
 
         # 6. Optional Reranking
         if rerank:
@@ -343,7 +361,7 @@ class HybridRetriever:
                 continue
             meta = raw.get("metadata") or {}
             status = (meta.get("status") or raw.get("status", "active")).lower()
-            if status == "withdrawn" and not include_withdrawn:
+            if status in {"withdrawn", "superseded"} and not include_withdrawn:
                 continue
             resolved.append(self._build_retrieved_chunk(raw=raw))
 

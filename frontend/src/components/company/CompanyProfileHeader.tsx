@@ -41,7 +41,6 @@ export function CompanyProfileHeader({
       {/* Header Row */}
       <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
         <div className="space-y-2">
-          <p className="text-xs font-medium text-olive-light">Step 2 · Company Overview</p>
           <h2
             id="company-profile-heading"
             className="font-serif text-2xl sm:text-3xl font-normal text-sage-ink tracking-tight"
@@ -125,6 +124,13 @@ export function CompanyProfileHeader({
                   {reportsCount} indexed annual {reportsCount === 1 ? 'report' : 'reports'}
                 </span>{' '}
                 are loaded below.
+                {avail?.partial_report_coverage && avail.total_report_pages ? (
+                  <>
+                    {' '}
+                    ({avail.dense_pages_indexed ?? avail.bm25_pages_indexed ?? 0} priority pages indexed
+                    across {avail.total_report_pages} total report pages.)
+                  </>
+                ) : null}
               </>
             ) : hasReports ? (
               <>

@@ -736,14 +736,15 @@ class DenseIndexer:
         must_conditions: List[models.Condition] = []
         must_not_conditions: List[models.Condition] = []
 
-        # Lifecycle filtering: exclude withdrawn unless explicitly requested
+        # Lifecycle filtering: exclude withdrawn/superseded unless explicitly requested
         if not include_withdrawn:
-            must_not_conditions.append(
-                models.FieldCondition(
-                    key="status",
-                    match=models.MatchValue(value="withdrawn"),
+            for excluded_status in ("withdrawn", "superseded"):
+                must_not_conditions.append(
+                    models.FieldCondition(
+                        key="status",
+                        match=models.MatchValue(value=excluded_status),
+                    )
                 )
-            )
 
         # Regulator filtering
         if regulator:

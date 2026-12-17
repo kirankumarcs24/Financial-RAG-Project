@@ -449,21 +449,34 @@ class CompanyReportBuilder:
 
         model_name = getattr(self.generator, "model_name", "gemini-3.5-flash")
         api_key = getattr(self.generator, "api_key", None)
-        try:
-            resp = self.generator.client.models.generate_content(
-                model=model_name,
-                contents=prompt,
+        if hasattr(self.generator, "generate_text"):
+            ai_text, used_model, _err_cat, err_msg = self.generator.generate_text(
+                prompt,
+                temperature=0.0,
+                use_fallbacks=True,
             )
-            ai_text = (resp.text or "").strip()
-        except Exception as exc:
-            sanitized = sanitize_error_message(str(exc), api_key)
-            return (
-                None,
-                False,
-                model_name,
-                [],
-                f"AI plain-English explanation unavailable right now ({sanitized}); reported financial figures and annual report passages remain intact.",
-            )
+            model_name = used_model
+            if err_msg:
+                return (None, False, model_name, [], err_msg)
+        else:
+            from src.generation.generator import classify_gemini_error, _error_tag_for_category
+
+            try:
+                resp = self.generator.client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                )
+                ai_text = (resp.text or "").strip()
+            except Exception as exc:
+                sanitized = sanitize_error_message(str(exc), api_key)
+                tag = _error_tag_for_category(classify_gemini_error(exc))
+                return (
+                    None,
+                    False,
+                    model_name,
+                    [],
+                    f"[{tag}] {sanitized}",
+                )
 
         chunk_map = {e.chunk_id: e for e in evidence}
         citations: List[CompanyAnswerCitation] = []
@@ -578,8 +591,6 @@ class CompanyReportBuilder:
                 evidence=evidence,
                 missing_warnings=missing_warnings,
             )
-            if ai_err:
-                source_limitations.append(ai_err)
 
         provenance_refs = [f"Company Profile: {profile.source_name} ({profile.document_reference})"]
         provenance_refs.extend(trends.data_provenance_notes)

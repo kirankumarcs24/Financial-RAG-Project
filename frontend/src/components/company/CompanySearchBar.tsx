@@ -135,10 +135,9 @@ export function CompanySearchBar({
     <section
       id="find-company"
       aria-labelledby="find-company-heading"
-      className="surface-panel p-6 sm:p-8 space-y-5 scroll-mt-[88px]"
+      className="surface-panel p-4 sm:p-8 space-y-5 scroll-mt-[88px] min-w-0"
     >
       <div className="space-y-1.5">
-        <p className="text-xs font-medium text-olive-light">Step 1 · Find a Company</p>
         <h2
           id="find-company-heading"
           className="font-serif text-2xl sm:text-[1.65rem] font-normal text-sage-ink"
@@ -290,7 +289,7 @@ export function CompanySearchBar({
                   key={company.symbol}
                   type="button"
                   onClick={() => onSelectCompany(company)}
-                  className={`w-full text-left rounded-xl border px-4 py-4 transition-all duration-200 flex items-center justify-between gap-3 ${
+                  className={`w-full min-w-0 text-left rounded-xl border px-4 py-4 transition-all duration-200 flex items-center justify-between gap-3 ${
                     isSelected
                       ? 'bg-olive-wash border-olive text-sage-ink'
                       : 'bg-obsidian border-[#262B21] hover:border-olive/50 text-sage-body'

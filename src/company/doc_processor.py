@@ -66,6 +66,101 @@ _EXPLICIT_METRIC_LINE_RE = re.compile(
 )
 
 
+def classify_company_report_page(
+    text: str,
+    *,
+    page_no: int = 1,
+    total_pages: int = 1,
+    has_tables: bool = False,
+) -> str:
+    """Classify an annual report page as 'priority', 'standard', or 'skip_decorative'.
+
+    - 'priority': financial statements, notes, MD&A, business overview, risks,
+      auditor reports, and financial tables (indexed in both BM25 & dense search).
+    - 'skip_decorative': blank/sparse spreads and AGM notice/proxy/e-voting forms
+      with no financial statement content.
+    - 'standard': other substantive disclosures (kept in BM25; optionally
+      omitted from dense embedding when priority_dense_only=True).
+    """
+    cleaned = " ".join((text or "").split())
+    lower = cleaned.lower()
+    words = cleaned.split()
+
+    if len(words) < 18 and not re.search(r"(?:₹|\bINR\b|\d{3,})", cleaned):
+        return "skip_decorative"
+
+    # Skip administrative AGM notice, proxy forms, route maps, and e-voting boilerplate even if tables appear
+    agm_re = re.compile(
+        r"\b(?:"
+        r"notice\s+of\s+(?:the\s+)?\d+(?:st|nd|rd|th)?\s+annual\s+general\s+meeting|"
+        r"remote\s+e-voting|e-voting\s+instructions|proxy\s+form|form\s+mgt-11|"
+        r"attendance\s+slip|route\s+map\s+to\s+the\s+venue|demat\s+account|"
+        r"explanatory\s+statement\s+pursuant\s+to\s+section\s+102"
+        r")\b",
+        re.IGNORECASE,
+    )
+    if agm_re.search(lower):
+        return "skip_decorative"
+
+    # Boilerplate ESG / BRSR / GRI / Attendance / Shareholding tables stay in BM25 ('standard') unless financial statements appear
+    core_fin_re = re.compile(
+        r"\b(?:"
+        r"balance\s+sheet|statement\s+of\s+profit|profit\s+and\s+loss|cash\s+flow|"
+        r"management\s+discussion|md&a|risk\s+management|risk\s+factors|"
+        r"independent\s+auditor|key\s+audit\s+matters|borrowings|contingent\s+liabilities|"
+        r"segment\s+(?:reporting|revenue|results)|capital\s+adequacy|gross\s+npa|net\s+npa"
+        r")\b",
+        re.IGNORECASE,
+    )
+    esg_boilerplate_re = re.compile(
+        r"\b(?:"
+        r"business\s+responsibility\s+and\s+sustainability|brsr|gri\s+content|"
+        r"scope\s+[123]\s+emissions|water\s+withdrawal|waste\s+generated|"
+        r"shareholding\s+pattern|dematerialisation\s+of\s+shares|attendance\s+at\s+board\s+meetings"
+        r")\b",
+        re.IGNORECASE,
+    )
+    if esg_boilerplate_re.search(lower) and not core_fin_re.search(lower):
+        return "standard"
+
+    if has_tables:
+        return "priority"
+
+    priority_kw_re = re.compile(
+        r"\b(?:"
+        r"management\s+discussion|md&a|business\s+overview|company\s+overview|"
+        r"risk\s+management|risk\s+factors|principal\s+risks|key\s+risks|opportunities\s+and\s+threats|"
+        r"independent\s+auditor|auditor['’]?s\s+report|key\s+audit\s+matters|"
+        r"balance\s+sheet|statement\s+of\s+profit|profit\s+and\s+loss|cash\s+flow|"
+        r"changes\s+in\s+equity|notes\s+forming\s+part|notes\s+to\s+(?:the\s+)?(?:consolidated|standalone)?\s*financial|"
+        r"consolidated\s+financial|standalone\s+financial|financial\s+highlights|financial\s+summary|"
+        r"key\s+performance|segment\s+(?:reporting|revenue|results)|"
+        r"borrowings|contingent\s+liabilities|capital\s+adequacy|crar|"
+        r"gross\s+npa|net\s+npa|net\s+interest\s+income|customer\s+deposits|advances|"
+        r"chairman['’]?s\s+(?:message|statement|letter)|managing\s+director|ceo['’]?s\s+(?:message|letter)"
+        r")\b",
+        re.IGNORECASE,
+    )
+    if priority_kw_re.search(lower):
+        return "priority"
+
+    # High quantitative density pages with currency/unit context are likely financial schedules
+    num_hits = len(re.findall(r"\b\d[\d,]*(?:\.\d+)?\b", cleaned))
+    has_currency_unit = bool(
+        re.search(r"(?:₹|\bINR\b|\bcrores?\b|\blakhs?\b|\bmillions?\b|%)", lower)
+    )
+    if has_currency_unit and num_hits >= 12:
+        return "priority"
+
+    # First two cover/contents pages without substantive numbers can be skipped when requested
+    if page_no <= 2 and len(words) < 40 and not has_currency_unit:
+        return "skip_decorative"
+    if "table of contents" in lower and num_hits >= 5 and len(words) < 180:
+        return "skip_decorative"
+
+    return "standard"
+
+
 def detect_currency_and_unit(text: str) -> Tuple[Optional[str], Optional[str]]:
     """Detect explicitly stated currency and monetary unit; never guess if absent."""
     if not text:
@@ -490,6 +585,8 @@ def process_company_pages(
     embed_max_tokens: int = 360,
     parent_offset: int = 0,
     child_offset: int = 0,
+    skip_decorative: bool = False,
+    priority_dense_only: bool = False,
 ) -> Tuple[CompanyDocumentRecord, List[CompanyChunkRecord]]:
     """Transform extracted company pages & tables into parent/child chunks with selective KV-ER."""
     norm_symbol = symbol.strip().upper()
@@ -510,20 +607,49 @@ def process_company_pages(
         source_url=source_url,
     )
 
-    # Group text into logical sections across pages
+    table_pages = {int(t.get("page_no", 0)) for t in tables if t.get("rows")}
+    total_pages_hint = len(pages)
+    page_tiers: Dict[int, str] = {}
+    filtered_pages: List[Dict[str, Any]] = []
+    for page in pages:
+        pno = int(page["page_no"])
+        text = page.get("text") or ""
+        tier = classify_company_report_page(
+            text,
+            page_no=pno,
+            total_pages=total_pages_hint,
+            has_tables=(pno in table_pages),
+        )
+        page_tiers[pno] = tier
+        if skip_decorative and tier == "skip_decorative":
+            continue
+        filtered_pages.append(page)
+
+    # Group text into logical sections across retained pages
     sections: List[Dict[str, Any]] = []
     current_section: Dict[str, Any] = {
         "title": "General Overview",
-        "page_start": pages[0]["page_no"] if pages else 1,
-        "page_end": pages[0]["page_no"] if pages else 1,
+        "page_start": filtered_pages[0]["page_no"] if filtered_pages else 1,
+        "page_end": filtered_pages[0]["page_no"] if filtered_pages else 1,
         "lines": [],
     }
 
-    for page in pages:
+    for page in filtered_pages:
         pno = int(page["page_no"])
         text = page.get("text") or ""
         if not text.strip():
             continue
+        if priority_dense_only and current_section["lines"]:
+            prev_tier = page_tiers.get(int(current_section["page_end"]), "standard")
+            curr_tier = page_tiers.get(pno, "standard")
+            if prev_tier != curr_tier:
+                sections.append(current_section)
+                current_section = {
+                    "title": f"{current_section['title']} (cont.)" if curr_tier == prev_tier else f"Report Disclosures (Page {pno})",
+                    "page_start": pno,
+                    "page_end": pno,
+                    "lines": [],
+                }
         for raw_line in text.splitlines():
             s = raw_line.strip()
             if not s:
@@ -556,7 +682,15 @@ def process_company_pages(
     parent_counter = max(0, int(parent_offset))
     child_counter = max(0, int(child_offset))
 
-    def _base_meta(section_path: str, chunk_type: str, currency: Optional[str], unit: Optional[str]) -> Dict[str, Any]:
+    def _base_meta(
+        section_path: str,
+        chunk_type: str,
+        currency: Optional[str],
+        unit: Optional[str],
+        *,
+        page_priority: str = "priority",
+        skip_dense: bool = False,
+    ) -> Dict[str, Any]:
         return {
             "symbol": norm_symbol,
             "company_name": company_name,
@@ -572,6 +706,8 @@ def process_company_pages(
             "document_reference": doc_record.document_reference,
             "source_url": source_url,
             "status": "active",
+            "page_priority": page_priority,
+            "skip_dense": skip_dense,
         }
 
     # 1. Process narrative sections into parent + child chunks
@@ -582,6 +718,11 @@ def process_company_pages(
         sec_path = sec["title"]
         p_start, p_end = sec["page_start"], sec["page_end"]
         currency, unit = detect_currency_and_unit(sec_text)
+        sec_has_priority = any(
+            page_tiers.get(p) == "priority" for p in range(p_start, p_end + 1)
+        )
+        sec_priority = "priority" if sec_has_priority else "standard"
+        sec_skip_dense = bool(priority_dense_only and not sec_has_priority)
 
         parent_counter += 1
         parent_id = f"{resolved_doc_id}#p{parent_counter}"
@@ -613,7 +754,14 @@ def process_company_pages(
                 source_name=resolved_source,
                 document_reference=doc_record.document_reference,
                 source_url=source_url,
-                metadata=_base_meta(sec_path, "section_parent", currency, unit),
+                metadata=_base_meta(
+                    sec_path,
+                    "section_parent",
+                    currency,
+                    unit,
+                    page_priority=sec_priority,
+                    skip_dense=False,
+                ),
             )
         )
 
@@ -661,7 +809,14 @@ def process_company_pages(
                     source_name=resolved_source,
                     document_reference=doc_record.document_reference,
                     source_url=source_url,
-                    metadata=_base_meta(sub_path, "narrative", eff_cur, eff_unit),
+                    metadata=_base_meta(
+                        sub_path,
+                        "narrative",
+                        eff_cur,
+                        eff_unit,
+                        page_priority=sec_priority,
+                        skip_dense=sec_skip_dense,
+                    ),
                 )
             )
 
@@ -680,6 +835,10 @@ def process_company_pages(
 
         tbl_sec_path = caption or f"Financial Table {tbl_idx} (Page {pno})"
         tbl_verbatim = _table_to_verbatim_text(caption, rows, unit_hint=unit_label)
+        tbl_page_tier = page_tiers.get(pno, "priority")
+        if skip_decorative and tbl_page_tier == "skip_decorative":
+            continue
+        tbl_skip_dense = bool(priority_dense_only and tbl_page_tier != "priority")
 
         # Parent table container chunk (holds full table for context expansion)
         parent_counter += 1
@@ -712,7 +871,14 @@ def process_company_pages(
                 source_name=resolved_source,
                 document_reference=doc_record.document_reference,
                 source_url=source_url,
-                metadata=_base_meta(tbl_sec_path, "section_parent", t_currency, t_unit),
+                metadata=_base_meta(
+                    tbl_sec_path,
+                    "section_parent",
+                    t_currency,
+                    t_unit,
+                    page_priority=tbl_page_tier,
+                    skip_dense=False,
+                ),
             )
         )
 
@@ -776,7 +942,14 @@ def process_company_pages(
                     source_name=resolved_source,
                     document_reference=doc_record.document_reference,
                     source_url=source_url,
-                    metadata=_base_meta(tbl_sec_path, "table", t_currency, t_unit),
+                    metadata=_base_meta(
+                        tbl_sec_path,
+                        "table",
+                        t_currency,
+                        t_unit,
+                        page_priority=tbl_page_tier,
+                        skip_dense=tbl_skip_dense,
+                    ),
                 )
             )
 
@@ -803,6 +976,8 @@ def process_company_pdf(
     chunk_size: int = 480,
     chunk_overlap: int = 60,
     embed_max_tokens: int = 360,
+    skip_decorative: bool = False,
+    priority_dense_only: bool = False,
 ) -> Tuple[CompanyDocumentRecord, List[CompanyChunkRecord], Dict[str, Any]]:
     """Extract text (with OCR fallback) and tables from a company PDF into chunks.
 
@@ -890,7 +1065,34 @@ def process_company_pdf(
         embed_max_tokens=embed_max_tokens,
         parent_offset=parent_offset,
         child_offset=child_offset,
+        skip_decorative=skip_decorative,
+        priority_dense_only=priority_dense_only,
     )
+
+    bm25_pages_set = set()
+    dense_pages_set = set()
+    for c in chunks:
+        if c.is_parent:
+            continue
+        p_rng = range(max(1, c.page_start), max(c.page_start, c.page_end) + 1)
+        bm25_pages_set.update(p_rng)
+        if not c.metadata.get("skip_dense"):
+            dense_pages_set.update(p_rng)
+
+    skipped_decorative_pages = 0
+    if skip_decorative:
+        tbl_pgs = {int(t.get("page_no", 0)) for t in tables if t.get("rows")}
+        skipped_decorative_pages = sum(
+            1
+            for p in pages
+            if classify_company_report_page(
+                p.get("text") or "",
+                page_no=int(p["page_no"]),
+                total_pages=len(pages),
+                has_tables=(int(p["page_no"]) in tbl_pgs),
+            )
+            == "skip_decorative"
+        )
 
     stats = {
         "total_pages": total_pages,
@@ -902,6 +1104,9 @@ def process_company_pdf(
         "needs_ocr_pages": needs_ocr_pages,
         "parent_chunks": sum(1 for c in chunks if c.is_parent),
         "child_chunks": sum(1 for c in chunks if not c.is_parent),
+        "bm25_pages_indexed": len(bm25_pages_set),
+        "dense_pages_indexed": len(dense_pages_set),
+        "skipped_decorative_pages": skipped_decorative_pages,
     }
     return doc_record, chunks, stats
 

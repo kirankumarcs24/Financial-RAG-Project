@@ -374,3 +374,83 @@ def test_idempotent_qdrant_upsert_and_company_regulatory_isolation(tmp_path: Pat
     finally:
         rag.close()
         db.close()
+
+
+def test_selective_priority_indexing_and_coverage_tracking(tmp_path: Path) -> None:
+    """Decorative/AGM pages are skipped while priority pages populate BM25, dense Qdrant, and coverage stats."""
+    from src.company.doc_processor import classify_company_report_page
+
+    assert classify_company_report_page("Annual Report 2024-25", page_no=1, total_pages=100) == "skip_decorative"
+    assert (
+        classify_company_report_page(
+            "Notice of the 44th Annual General Meeting\nRemote e-voting instructions\nProxy Form MGT-11",
+            page_no=95,
+            total_pages=100,
+        )
+        == "skip_decorative"
+    )
+    assert (
+        classify_company_report_page(
+            "Management Discussion and Analysis\nConsolidated Balance Sheet showed assets of INR 85,000 crore.",
+            page_no=25,
+            total_pages=100,
+        )
+        == "priority"
+    )
+
+    pages = [
+        "Cover Spread",  # page 1 -> skip_decorative
+        (
+            "Management Discussion and Analysis\n"
+            "TCS generated consolidated revenue of INR 2,55,324 crore and operating profit of INR 62,165 crore in FY2025.\n"
+            "Key risks include global macroeconomic uncertainty and currency volatility across major geographies."
+        ),  # page 2 -> priority
+        (
+            "Corporate Directory and Shareholder Information\n"
+            "Registered Office: Mumbai. Registrar and Share Transfer Agent details for equity shareholders in India."
+            " Annual general correspondence timings, investor grievance contact email, and regional service desk hours."
+        ),  # page 3 -> standard (BM25 only when priority_dense_only=True)
+        "Notice of the 30th Annual General Meeting\nRemote e-voting instructions and Attendance Slip for shareholders.",  # page 4 -> skip_decorative
+    ]
+    pdf_path = _make_sample_pdf(tmp_path / "tcs_sample.pdf", pages)
+
+    db = CompanyDatabase(db_path=str(tmp_path / "cov.db"))
+    seed_verified_companies(db)
+    rag = CompanyRAG(
+        bm25_dir=tmp_path / "bm25",
+        qdrant_path=":memory:",
+        embedder=lambda txts: [deterministic_embed_single(t) for t in txts],
+        db=db,
+    )
+    try:
+        res = ingest_company_pdf_idempotently(
+            rag,
+            db,
+            pdf_path,
+            symbol="TCS",
+            company_name="Tata Consultancy Services Limited",
+            title="TCS Integrated Annual Report 2024-25",
+            fiscal_year="FY2025",
+            processed_dir=tmp_path / "proc",
+            skip_decorative=True,
+            priority_dense_only=True,
+        )
+        assert res["success"] is True
+        doc = res["document"]
+        assert doc.page_count == 4
+        assert doc.bm25_pages_indexed == 2
+        assert doc.dense_pages_indexed == 1
+        assert doc.coverage_type == "selective_priority"
+
+        prof = db.get_company("TCS")
+        assert prof is not None and prof.data_availability is not None
+        avail = prof.data_availability
+        assert avail.annual_reports_indexed is True
+        assert avail.partial_report_coverage is True
+        assert avail.availability_stage == "partial_coverage"
+        assert avail.bm25_pages_indexed == 2
+        assert avail.dense_pages_indexed == 1
+        assert avail.total_report_pages == 4
+    finally:
+        rag.close()
+        db.close()

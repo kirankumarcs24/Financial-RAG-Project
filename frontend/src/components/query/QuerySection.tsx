@@ -5,15 +5,26 @@ import { SampleQuestions } from '../home/SampleQuestions';
 import { AnswerPanel } from '../answer/AnswerPanel';
 import { EvidencePanel } from '../evidence/EvidencePanel';
 import { Spinner } from '../ui/Spinner';
-import { generateFromChunks, retrieveChunks } from '../../api/client';
+import {
+  askQuestion,
+  deleteUserRegulatoryPdf,
+  generateFromChunks,
+  retrieveChunks,
+  uploadUserRegulatoryPdf,
+} from '../../api/client';
 import {
   retryGenerationOnly,
   runTwoPhaseQuery,
   type QueryState,
 } from './queryWorkflow';
 import { useScrollReveal } from '../../hooks/useScrollReveal';
-import type { RegulatorFilter } from '../../types/api';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import type {
+  AnswerMode,
+  ConversationTurn,
+  RegulatorFilter,
+  UserRegDocUploadResponse,
+} from '../../types/api';
+import { AlertCircle, CheckCircle2, RotateCcw } from 'lucide-react';
 
 export interface PendingLibraryQuery {
   question: string;
@@ -39,6 +50,12 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
   const [question, setQuestion] = useState(initialQ);
   const [regulator, setRegulator] = useState<RegulatorFilter>(initialReg);
   const [includeWithdrawn, setIncludeWithdrawn] = useState(initialWithdrawn);
+  const [docType, setDocType] = useState<string>('');
+  const [answerMode, setAnswerMode] = useState<AnswerMode>('auto');
+  const [userDoc, setUserDoc] = useState<UserRegDocUploadResponse | null>(null);
+  const [uploadingUserDoc, setUploadingUserDoc] = useState(false);
+  const [userDocError, setUserDocError] = useState<string | null>(null);
+  const [conversationHistory, setConversationHistory] = useState<ConversationTurn[]>([]);
   const [state, setState] = useState<QueryState>({ stage: 'idle' });
   const [activeChunkId, setActiveChunkId] = useState<string | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -66,6 +83,10 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
       q = question,
       reg = regulator,
       withdrawn = includeWithdrawn,
+      selectedDocType = docType,
+      selectedMode = answerMode,
+      activeUserDocId = userDoc?.user_doc_id ?? null,
+      historySnapshot = conversationHistory,
     ) => {
       const trimmed = q.trim();
       if (!trimmed) return;
@@ -80,16 +101,21 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
       setSearchParams(newParams, { replace: true });
 
       try {
-        await runTwoPhaseQuery(
+        const finalState = await runTwoPhaseQuery(
           {
             question: trimmed,
             regulator: reg,
             includeWithdrawn: withdrawn,
             topK: DEFAULT_TOP_K,
+            docType: selectedDocType || null,
+            userDocId: activeUserDocId,
+            answerMode: selectedMode,
+            conversationHistory: historySnapshot,
           },
           {
             retrieveFn: (req) => retrieveChunks(req, controller.signal),
             generateFn: (req) => generateFromChunks(req, controller.signal),
+            askFn: (req) => askQuestion(req, controller.signal),
           },
           (next) => {
             if (!controller.signal.aborted) {
@@ -99,6 +125,13 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
         );
 
         if (!controller.signal.aborted) {
+          if (finalState.stage === 'done' && !finalState.answer.error && finalState.answer.answer) {
+            setConversationHistory((prev) => [
+              ...prev.slice(-4),
+              { role: 'user', content: trimmed },
+              { role: 'assistant', content: finalState.answer.answer.slice(0, 500) },
+            ]);
+          }
           setTimeout(() => {
             resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           }, 100);
@@ -119,8 +152,33 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
         }
       }
     },
-    [question, regulator, includeWithdrawn, setSearchParams],
+    [question, regulator, includeWithdrawn, docType, answerMode, userDoc, conversationHistory, setSearchParams],
   );
+
+  const handleUploadUserDoc = async (file: File) => {
+    setUploadingUserDoc(true);
+    setUserDocError(null);
+    try {
+      const uploaded = await uploadUserRegulatoryPdf(file);
+      setUserDoc(uploaded);
+    } catch (err) {
+      setUserDocError((err as Error)?.message || 'Could not process the selected PDF.');
+    } finally {
+      setUploadingUserDoc(false);
+    }
+  };
+
+  const handleRemoveUserDoc = async () => {
+    if (!userDoc) return;
+    const id = userDoc.user_doc_id;
+    setUserDoc(null);
+    setUserDocError(null);
+    try {
+      await deleteUserRegulatoryPdf(id);
+    } catch {
+      // Session already gone or expired
+    }
+  };
 
   const handleRetryGeneration = useCallback(async () => {
     if (state.stage !== 'done' || isBusy) return;
@@ -137,6 +195,9 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
           chunks: state.chunks,
           includeWithdrawn,
           retrievalTimeMs: state.retrievalTimeMs,
+          userDocId: userDoc?.user_doc_id ?? null,
+          answerMode,
+          conversationHistory,
         },
         (req) => generateFromChunks(req, controller.signal),
         (next) => {
@@ -229,7 +290,33 @@ export function QuerySection({ pendingQuery }: QuerySectionProps) {
           onSubmit={() => void executeQuery()}
           loading={isBusy}
           loadingLabel={state.stage === 'generating' ? 'Writing simple answer…' : 'Searching rules…'}
+          docType={docType}
+          onDocTypeChange={setDocType}
+          answerMode={answerMode}
+          onAnswerModeChange={setAnswerMode}
+          userDoc={userDoc}
+          onUploadUserDoc={(file) => void handleUploadUserDoc(file)}
+          onRemoveUserDoc={() => void handleRemoveUserDoc()}
+          uploadingUserDoc={uploadingUserDoc}
+          userDocError={userDocError}
         />
+
+        {conversationHistory.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-sage-dim bg-obsidian-soft border border-charcoal-line rounded-sm px-3 py-2">
+            <span>
+              Follow-up mode active ({Math.floor(conversationHistory.length / 2)} prior turn
+              {Math.floor(conversationHistory.length / 2) === 1 ? '' : 's'} remembered for context)
+            </span>
+            <button
+              type="button"
+              onClick={() => setConversationHistory([])}
+              className="inline-flex items-center gap-1 text-olive-light hover:underline"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Start new topic
+            </button>
+          </div>
+        )}
 
         {/* Sample Queries */}
         {state.stage === 'idle' && (

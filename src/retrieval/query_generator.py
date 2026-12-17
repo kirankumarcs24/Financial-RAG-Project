@@ -440,6 +440,8 @@ class MultiQueryGenerator:
         used_model = self.model_name
 
         for idx, candidate_model in enumerate(models_to_try):
+            if hasattr(self._generator, "is_in_quota_cooldown") and self._generator.is_in_quota_cooldown(candidate_model):
+                continue
             used_model = candidate_model
             try:
                 response = self.client.models.generate_content(
@@ -452,6 +454,8 @@ class MultiQueryGenerator:
                 break
             except Exception as exc:
                 last_exc = exc
+                if hasattr(self._generator, "record_model_error"):
+                    self._generator.record_model_error(candidate_model, exc)
                 sanitized = sanitize_error_message(str(exc), self._generator.api_key)
                 logger.warning(
                     "Multi-query generation failed on model '%s': %s",
@@ -469,6 +473,11 @@ class MultiQueryGenerator:
             sanitized = sanitize_error_message(str(last_exc), self._generator.api_key)
             return fallback_result(
                 error_msg=f"Multi-query generation unavailable ({sanitized}); using original question.",
+                model_used=used_model,
+            )
+        if not raw_text:
+            return fallback_result(
+                error_msg="Multi-query generation paused during quota cooldown; using original question.",
                 model_used=used_model,
             )
 

@@ -1,0 +1,144 @@
+{
+  "benchmark_name": "ReguLens Expanded Multi-Source Regulatory Evaluation Benchmark",
+  "version": "3.0",
+  "description": "Evaluates active regulatory retrieval, historical withdrawn/superseded handling, proposed consultation handling, newly ingested official documents, cross-document comparison, synonym/typo query expansion, general financial education routing, and strict out-of-corpus abstention.",
+  "cases": [
+    {
+      "id": "EXP-RBI-ACTIVE-01",
+      "category": "existing_active",
+      "regulator": "RBI",
+      "doc_type": "master_direction",
+      "lifecycle_status": "active",
+      "expected_mode": "regulatory_interpretation",
+      "expected_action": "answer",
+      "question": "What documents count as an OVD for bank kyK identity check?",
+      "expected_doc_ids": ["rbi_kyc_commercial_banks_2025"],
+      "expected_keywords": ["Passport", "Driving Licence", "Aadhaar", "Officially Valid Document"]
+    },
+    {
+      "id": "EXP-SEBI-ACTIVE-02",
+      "category": "existing_active",
+      "regulator": "SEBI",
+      "doc_type": "master_circular",
+      "lifecycle_status": "active",
+      "expected_mode": "regulatory_interpretation",
+      "expected_action": "answer",
+      "question": "What financial results and RPT disclosurs must a listed company submit?",
+      "expected_doc_ids": ["sebi_lodr_master_circular_2024"],
+      "expected_keywords": ["Related Party", "financial results", "Audit Committee", "disclosure"]
+    },
+    {
+      "id": "EXP-IRDAI-ACTIVE-03",
+      "category": "existing_active",
+      "regulator": "IRDAI",
+      "doc_type": "regulation",
+      "lifecycle_status": "active",
+      "expected_mode": "regulatory_interpretation",
+      "expected_action": "answer",
+      "question": "What is the free-look cancellation period and policyhodler omubdsman protection under PPHI?",
+      "expected_doc_ids": ["irdai_pphi_2024"],
+      "expected_keywords": ["free look", "grievance", "Ombudsman", "policyholder"]
+    },
+    {
+      "id": "EXP-HIST-2016-04",
+      "category": "historical_withdrawn",
+      "regulator": "RBI",
+      "include_withdrawn": true,
+      "lifecycle_status": "withdrawn",
+      "expected_mode": "regulatory_interpretation",
+      "expected_action": "answer_with_historical_warning",
+      "question": "What simplified KYC account rules applied under the replaced 2016 RBI Master Direction?",
+      "expected_doc_ids": ["rbi_kyc_md_2016_withdrawn"],
+      "expected_keywords": ["Small Account", "2016", "withdrawn"]
+    },
+    {
+      "id": "EXP-NEW-ACTIVE-05",
+      "category": "newly_ingested_active",
+      "regulator": "RBI",
+      "doc_type": "guideline",
+      "lifecycle_status": "active",
+      "expected_mode": "regulatory_interpretation",
+      "expected_action": "answer",
+      "question": "Under RBI Digital Lending Guidelines 2022, how must loan disbursements and cooling-off period work?",
+      "expected_doc_ids": ["rbi_digital_lending_guidelines_2022"],
+      "expected_keywords": ["bank account of the borrower", "cooling-off", "KFS", "Key Fact Statement"]
+    },
+    {
+      "id": "EXP-PROPOSED-06",
+      "category": "proposed_consultation",
+      "regulator": "SEBI",
+      "doc_type": "consultation_paper",
+      "lifecycle_status": "proposed",
+      "expected_mode": "regulatory_interpretation",
+      "expected_action": "answer_with_proposed_label",
+      "question": "What does the SEBI 2025 consultation paper propose for retail algorithmic trading disclosure?",
+      "expected_doc_ids": ["sebi_consultation_retail_algo_2025"],
+      "expected_keywords": ["consultation", "proposed", "algorithmic", "retail"]
+    },
+    {
+      "id": "EXP-SUPERSEDED-07",
+      "category": "lifecycle_superseded",
+      "regulator": "RBI",
+      "include_withdrawn": false,
+      "lifecycle_status": "active",
+      "expected_mode": "regulatory_interpretation",
+      "expected_action": "prefer_active_over_superseded",
+      "question": "What is the current RBI IT outsourcing framework for regulated entities?",
+      "expected_doc_ids": ["rbi_it_outsourcing_md_2023"],
+      "excluded_doc_ids": ["rbi_it_outsourcing_2017_superseded"],
+      "expected_keywords": ["Master Direction", "IT Services", "2023"]
+    },
+    {
+      "id": "EXP-CROSS-08",
+      "category": "cross_document_comparison",
+      "regulator": null,
+      "include_withdrawn": true,
+      "lifecycle_status": "mixed",
+      "expected_mode": "regulatory_interpretation",
+      "expected_action": "answer_with_historical_warning",
+      "question": "Compare customer KYC verification between the 2025 RBI Directions and the withdrawn 2016 Master Direction.",
+      "expected_doc_ids": ["rbi_kyc_commercial_banks_2025", "rbi_kyc_md_2016_withdrawn"],
+      "expected_keywords": ["2025", "2016", "KYC"]
+    },
+    {
+      "id": "EXP-EDU-09",
+      "category": "general_education",
+      "regulator": null,
+      "expected_mode": "general_education",
+      "expected_action": "general_education",
+      "question": "What is an IPO?",
+      "expected_doc_ids": [],
+      "expected_keywords": ["Initial Public Offering", "shares", "SEBI"]
+    },
+    {
+      "id": "EXP-EDU-10",
+      "category": "general_education",
+      "regulator": null,
+      "expected_mode": "general_education",
+      "expected_action": "general_education",
+      "question": "What is Cash Reserve Ratio?",
+      "expected_doc_ids": [],
+      "expected_keywords": ["deposits", "RBI", "cash"]
+    },
+    {
+      "id": "EXP-OOD-11",
+      "category": "out_of_corpus_abstention",
+      "regulator": null,
+      "expected_mode": "regulatory_interpretation",
+      "expected_action": "abstain",
+      "question": "What is the GST tax rate on electric two-wheelers in India?",
+      "expected_doc_ids": [],
+      "expected_keywords": []
+    },
+    {
+      "id": "EXP-OOD-12",
+      "category": "out_of_corpus_abstention",
+      "regulator": "SEBI",
+      "expected_mode": "regulatory_interpretation",
+      "expected_action": "abstain",
+      "question": "What criminal penalties apply under SEBI Prohibition of Insider Trading Regulations 2015 Section 15G?",
+      "expected_doc_ids": [],
+      "expected_keywords": []
+    }
+  ]
+}

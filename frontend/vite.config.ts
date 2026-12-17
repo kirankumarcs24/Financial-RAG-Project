@@ -19,6 +19,7 @@ const apiProxy = {
   },
   '/retrieve': { target: backendTarget, changeOrigin: true },
   '/generate': { target: backendTarget, changeOrigin: true },
+  '/regulatory': { target: backendTarget, changeOrigin: true },
   '/company': {
     target: backendTarget,
     changeOrigin: true,
@@ -27,6 +28,19 @@ const apiProxy = {
       const url = req.url ?? ''
       const accept = req.headers?.accept ?? ''
       if (accept.includes('text/html') && (url === '/company' || url.startsWith('/company?'))) {
+        return '/index.html'
+      }
+      return undefined
+    },
+  },
+  '/insurance': {
+    target: backendTarget,
+    changeOrigin: true,
+    // Keep browser GET /insurance route (SPA page) separate from FastAPI /insurance/* API endpoints
+    bypass(req: { url?: string; headers?: { accept?: string } }) {
+      const url = req.url ?? ''
+      const accept = req.headers?.accept ?? ''
+      if (accept.includes('text/html') && (url === '/insurance' || url.startsWith('/insurance?'))) {
         return '/index.html'
       }
       return undefined

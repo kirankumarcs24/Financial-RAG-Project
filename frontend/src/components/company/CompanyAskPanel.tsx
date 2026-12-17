@@ -13,7 +13,9 @@ import type {
   CompanyRAGAnswer,
   CompanyRetrievedChunk,
 } from '../../types/company';
-import { buildCompanyAskPayload, formatFriendlyAiNotice } from './companyUtils';
+import { buildCompanyAskPayload } from './companyUtils';
+import { SUPPRESSED_INTRO_HEADINGS } from '../answer/citationUtils';
+import { CompanyAiNotice } from './CompanyAiNotice';
 import { CompanyProse } from './CompanyProse';
 import { CompanySourceCard } from './CompanySourceCard';
 import { Spinner } from '../ui/Spinner';
@@ -23,6 +25,7 @@ interface CompanyAskPanelProps {
   companyName: string;
   availableDocuments: CompanyDocumentRecord[];
   fiscalYearsHint: string[];
+  initialResponse?: CompanyRAGAnswer | null;
 }
 
 const SAMPLE_COMPANY_QUESTIONS = [
@@ -38,6 +41,7 @@ export function CompanyAskPanel({
   companyName,
   availableDocuments,
   fiscalYearsHint,
+  initialResponse = null,
 }: CompanyAskPanelProps) {
   const [question, setQuestion] = useState('');
   const [fiscalYear, setFiscalYear] = useState('ALL');
@@ -46,7 +50,7 @@ export function CompanyAskPanel({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [response, setResponse] = useState<CompanyRAGAnswer | null>(null);
+  const [response, setResponse] = useState<CompanyRAGAnswer | null>(initialResponse);
   const [expandedChunkIds, setExpandedChunkIds] = useState<Record<string, boolean>>({});
   const [highlightedChunkId, setHighlightedChunkId] = useState<string | null>(null);
 
@@ -118,7 +122,6 @@ export function CompanyAskPanel({
       className="surface-panel p-6 sm:p-8 space-y-5 scroll-mt-[88px]"
     >
       <div className="space-y-1.5">
-        <p className="text-xs font-medium text-olive-light">Step 4 · Ask a Question</p>
         <h2
           id="company-ask-heading"
           className="font-serif text-2xl sm:text-[1.65rem] font-normal text-sage-ink"
@@ -255,89 +258,94 @@ export function CompanyAskPanel({
       {/* Answer & Supporting Report Pages */}
       {response && (
         <div className="space-y-5 pt-3 border-t border-[#262B21]">
-          {/* Verification Status */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            {response.abstained ? (
-              <span className="inline-flex items-center gap-1.5 text-warning-text font-medium">
-                <ShieldAlert className="w-4 h-4" aria-hidden="true" />
-                Could not verify a clear answer from the available reports
-              </span>
-            ) : response.is_fully_verified ? (
-              <span className="inline-flex items-center gap-1.5 text-olive-light font-medium">
-                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                Answer backed by {companyName}&rsquo;s official reports
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 text-warning-text font-medium">
-                <ShieldAlert className="w-4 h-4" aria-hidden="true" />
-                Some parts could not be verified — check the pages below
-              </span>
-            )}
-          </div>
+          {/* Verification Status (shown only when abstained or a summary exists) */}
+          {(response.abstained || (Boolean(response.answer) && !response.error)) && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {response.abstained ? (
+                <span className="inline-flex items-center gap-1.5 text-warning-text font-medium">
+                  <ShieldAlert className="w-4 h-4" aria-hidden="true" />
+                  Could not verify a clear answer from the available reports
+                </span>
+              ) : response.is_fully_verified ? (
+                <span className="inline-flex items-center gap-1.5 text-olive-light font-medium">
+                  <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                  Answer backed by {companyName}&rsquo;s official reports
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-warning-text font-medium">
+                  <ShieldAlert className="w-4 h-4" aria-hidden="true" />
+                  Some parts could not be verified — inspect the official pages below
+                </span>
+              )}
+            </div>
+          )}
 
-          {response.warnings.length > 0 && (
-            <div className="rounded-xl bg-warning-bg border border-warning-border px-4 py-3 space-y-1">
-              {response.warnings.map((w, idx) => (
-                <p key={idx} className="text-xs text-warning-text flex items-start gap-2">
+          {/* Single Compact Notice on AI failure (distinguishes 429 / 503 / 504 with Retry when reasonable) */}
+          {response.error ? (
+            <CompanyAiNotice
+              error={response.error}
+              onRetry={() => void submitQuestion(response.question || question)}
+              retrying={loading}
+              retryLabel="Retry Answer"
+            />
+          ) : (
+            (() => {
+              const uniqueWarnings = Array.from(
+                new Set(response.warnings.map((w) => w.trim()).filter(Boolean)),
+              );
+              if (uniqueWarnings.length === 0) return null;
+              return (
+                <div className="rounded-xl bg-warning-bg border border-warning-border px-4 py-3 text-xs text-warning-text flex items-start gap-2">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{w}</span>
-                </p>
-              ))}
-            </div>
+                  <span>{uniqueWarnings.join(' ')}</span>
+                </div>
+              );
+            })()
           )}
 
-          {response.error && (
-            <div className="rounded-xl bg-warning-bg border border-warning-border px-4 py-3 text-xs text-warning-text">
-              Notice: {formatFriendlyAiNotice(response.error)}
-            </div>
-          )}
-
-          {/* Readable Paragraph Answer */}
-          <div className="rounded-xl bg-obsidian border border-[#242820] p-5 sm:p-6 space-y-4">
-            {response.answer ? (
+          {/* Readable Paragraph Answer (only rendered when AI actually succeeded or abstained honestly) */}
+          {(response.answer || response.abstained) && !response.error && (
+            <div className="rounded-xl bg-obsidian border border-[#242820] p-5 sm:p-6 space-y-4">
               <CompanyProse
                 text={response.answer}
                 citations={response.citations}
                 onCitationClick={focusCitation}
                 highlightedChunkId={highlightedChunkId}
+                suppressIntroHeadings={SUPPRESSED_INTRO_HEADINGS}
               />
-            ) : (
-              <p className="text-sm text-sage-support italic">
-                No AI summary was generated right now, so the original official annual report pages are available below to inspect directly.
-              </p>
-            )}
 
-            {/* Supporting Page References */}
-            {response.citations.length > 0 && (
-              <div className="pt-3 border-t border-[#242820] space-y-2">
-                <p className="text-xs text-sage-dim">Referenced report pages (click to inspect):</p>
-                <div className="flex flex-wrap gap-2">
-                  {response.citations.map((cit, idx) => (
-                    <button
-                      key={cit.chunk_id}
-                      type="button"
-                      onClick={() => focusCitation(cit.chunk_id)}
-                      className={`citation-tag !py-1 !px-2.5 text-xs ${
-                        highlightedChunkId === cit.chunk_id ? 'highlighted' : ''
-                      } ${
-                        !cit.is_valid
-                          ? '!bg-warning-bg !border-warning-border !text-warning-text'
-                          : ''
-                      }`}
-                    >
-                      <span>
-                        {cit.is_valid && cit.title
-                          ? `[${idx + 1}] ${cit.title} (${cit.fiscal_year}, pp. ${cit.page_start}${
-                              cit.page_end !== cit.page_start ? `–${cit.page_end}` : ''
-                            })`
-                          : `Unverified citation (${cit.chunk_id})`}
-                      </span>
-                    </button>
-                  ))}
+              {/* Supporting Page References */}
+              {response.citations.length > 0 && (
+                <div className="pt-3 border-t border-[#242820] space-y-2">
+                  <p className="text-xs text-sage-dim">Referenced report pages (click to inspect):</p>
+                  <div className="flex flex-wrap gap-2">
+                    {response.citations.map((cit, idx) => (
+                      <button
+                        key={cit.chunk_id}
+                        type="button"
+                        onClick={() => focusCitation(cit.chunk_id)}
+                        className={`citation-tag !py-1 !px-2.5 text-xs ${
+                          highlightedChunkId === cit.chunk_id ? 'highlighted' : ''
+                        } ${
+                          !cit.is_valid
+                            ? '!bg-warning-bg !border-warning-border !text-warning-text'
+                            : ''
+                        }`}
+                      >
+                        <span>
+                          {cit.is_valid && cit.title
+                            ? `[${idx + 1}] ${cit.title} (${cit.fiscal_year}, pp. ${cit.page_start}${
+                                cit.page_end !== cit.page_start ? `–${cit.page_end}` : ''
+                              })`
+                            : `Unverified citation (${cit.chunk_id})`}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
           {/* Original Pages from Official Sources */}
           <div className="space-y-3">

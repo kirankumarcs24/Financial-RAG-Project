@@ -185,6 +185,9 @@ class CompanyDatabase:
                     "download_note": "TEXT",
                     "file_sha256": "TEXT",
                     "page_count": "INTEGER",
+                    "bm25_pages_indexed": "INTEGER",
+                    "dense_pages_indexed": "INTEGER",
+                    "coverage_type": "TEXT",
                 },
             )
             conn.commit()
@@ -312,7 +315,23 @@ class CompanyDatabase:
 
         doc_rows = conn.execute(
             f"""
-            SELECT symbol, COUNT(*) AS doc_count
+            SELECT symbol,
+                   COUNT(*) AS doc_count,
+                   SUM(COALESCE(bm25_pages_indexed, CASE WHEN ingestion_status = 'downloaded_and_indexed' THEN COALESCE(page_count, 0) ELSE 0 END)) AS bm25_pages,
+                   SUM(COALESCE(dense_pages_indexed, CASE WHEN ingestion_status = 'downloaded_and_indexed' THEN COALESCE(page_count, 0) ELSE 0 END)) AS dense_pages,
+                   SUM(COALESCE(page_count, 0)) AS total_pages,
+                   SUM(
+                       CASE
+                           WHEN coverage_type IN ('selective_priority', 'partial', 'bm25_only')
+                             OR (
+                               page_count IS NOT NULL AND page_count > 0 AND (
+                                 (bm25_pages_indexed IS NOT NULL AND bm25_pages_indexed < page_count)
+                                 OR (dense_pages_indexed IS NOT NULL AND dense_pages_indexed < page_count)
+                               )
+                             )
+                           THEN 1 ELSE 0
+                       END
+                   ) AS partial_count
             FROM company_documents
             WHERE symbol IN ({placeholders})
               AND COALESCE(ingestion_status, 'registered') IN ('registered', 'downloaded_and_indexed')
@@ -321,6 +340,22 @@ class CompanyDatabase:
             symbols,
         ).fetchall()
         doc_count_map = {str(r["symbol"]).upper(): int(r["doc_count"]) for r in doc_rows}
+        bm25_pages_map = {str(r["symbol"]).upper(): int(r["bm25_pages"] or 0) for r in doc_rows}
+        dense_pages_map = {str(r["symbol"]).upper(): int(r["dense_pages"] or 0) for r in doc_rows}
+        total_pages_map = {str(r["symbol"]).upper(): int(r["total_pages"] or 0) for r in doc_rows}
+        partial_map = {str(r["symbol"]).upper(): bool(int(r["partial_count"] or 0) > 0) for r in doc_rows}
+
+        pending_rows = conn.execute(
+            f"""
+            SELECT symbol, COUNT(*) AS pending_count
+            FROM company_documents
+            WHERE symbol IN ({placeholders})
+              AND COALESCE(ingestion_status, 'registered') IN ('manual_upload_required', 'download_failed')
+            GROUP BY symbol
+            """,
+            symbols,
+        ).fetchall()
+        pending_count_map = {str(r["symbol"]).upper(): int(r["pending_count"]) for r in pending_rows}
 
         ann_rows = conn.execute(
             f"""
@@ -340,16 +375,36 @@ class CompanyDatabase:
             review_cnt = review_count_map.get(sym, 0)
             doc_cnt = doc_count_map.get(sym, 0)
             ann_cnt = ann_count_map.get(sym, 0)
+            pending_cnt = pending_count_map.get(sym, 0)
+            is_partial = partial_map.get(sym, False)
+            proc_req = doc_cnt == 0 and (pending_cnt > 0 or fin_cnt == 0)
+            if doc_cnt > 0 and is_partial:
+                stage = "partial_coverage"
+            elif doc_cnt > 0:
+                stage = "indexed"
+            elif fin_cnt > 0:
+                stage = "financials_only"
+            elif pending_cnt > 0:
+                stage = "processing_required"
+            else:
+                stage = "profile_only"
+
             avail = CompanyDataAvailability(
                 profile_available=True,
                 financial_data_available=fin_cnt > 0,
                 annual_reports_indexed=doc_cnt > 0,
                 announcements_available=ann_cnt > 0,
+                partial_report_coverage=is_partial,
+                processing_required=proc_req,
                 last_available_fiscal_year=latest_fy_by_symbol.get(sym),
                 financial_years_count=fin_cnt,
                 needs_review_count=review_cnt,
                 indexed_documents_count=doc_cnt,
                 announcements_count=ann_cnt,
+                bm25_pages_indexed=bm25_pages_map.get(sym, 0),
+                dense_pages_indexed=dense_pages_map.get(sym, 0),
+                total_report_pages=total_pages_map.get(sym, 0),
+                availability_stage=stage,
             )
             enriched.append(prof.model_copy(update={"data_availability": avail}))
         return enriched
@@ -762,9 +817,9 @@ class CompanyDatabase:
                     doc_id, symbol, title, doc_type, fiscal_year, reporting_period,
                     file_path, source_name, document_reference, source_url,
                     publication_date, download_date, ingestion_status, download_note,
-                    file_sha256, page_count
+                    file_sha256, page_count, bm25_pages_indexed, dense_pages_indexed, coverage_type
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(doc_id) DO UPDATE SET
                     title = excluded.title,
                     doc_type = excluded.doc_type,
@@ -779,7 +834,10 @@ class CompanyDatabase:
                     ingestion_status = excluded.ingestion_status,
                     download_note = excluded.download_note,
                     file_sha256 = excluded.file_sha256,
-                    page_count = excluded.page_count
+                    page_count = excluded.page_count,
+                    bm25_pages_indexed = excluded.bm25_pages_indexed,
+                    dense_pages_indexed = excluded.dense_pages_indexed,
+                    coverage_type = excluded.coverage_type
                 """,
                 (
                     doc.doc_id,
@@ -798,6 +856,9 @@ class CompanyDatabase:
                     doc.download_note,
                     doc.file_sha256,
                     doc.page_count,
+                    doc.bm25_pages_indexed,
+                    doc.dense_pages_indexed,
+                    doc.coverage_type,
                 ),
             )
             conn.commit()

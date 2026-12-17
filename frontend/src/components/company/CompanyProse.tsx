@@ -8,6 +8,7 @@ interface CompanyProseProps {
   onCitationClick?: (chunkId: string) => void;
   highlightedChunkId?: string | null;
   compact?: boolean;
+  suppressIntroHeadings?: ReadonlySet<string>;
 }
 
 /**
@@ -20,6 +21,7 @@ export function CompanyProse({
   onCitationClick,
   highlightedChunkId,
   compact = false,
+  suppressIntroHeadings,
 }: CompanyProseProps) {
   const indexMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -71,8 +73,11 @@ export function CompanyProse({
   return (
     <SafeMarkdown
       content={text}
+      suppressIntroHeadings={suppressIntroHeadings}
       renderCitation={renderCompanyCitation}
       compact={compact}
+      splitLongParagraphs
+      highlightKeyFacts
     />
   );
 }

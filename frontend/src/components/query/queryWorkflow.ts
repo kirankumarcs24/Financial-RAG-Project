@@ -1,6 +1,9 @@
 import type {
+  AnswerMode,
+  AskRequest,
   AskResponse,
   ChunkMetadata,
+  ConversationTurn,
   GenerateRequest,
   RegulatorFilter,
   RetrieveRequest,
@@ -17,6 +20,7 @@ export type QueryState =
 export interface TwoPhaseQueryDeps {
   retrieveFn: (req: RetrieveRequest) => Promise<RetrieveResponse>;
   generateFn: (req: GenerateRequest) => Promise<AskResponse>;
+  askFn?: (req: AskRequest) => Promise<AskResponse>;
 }
 
 function buildGenerationFailureAnswer(
@@ -55,6 +59,10 @@ export async function runTwoPhaseQuery(
     regulator: RegulatorFilter;
     includeWithdrawn: boolean;
     topK?: number;
+    docType?: string | null;
+    userDocId?: string | null;
+    answerMode?: AnswerMode;
+    conversationHistory?: ConversationTurn[];
   },
   deps: TwoPhaseQueryDeps,
   onProgress?: (state: QueryState) => void,
@@ -63,16 +71,52 @@ export async function runTwoPhaseQuery(
   const regulatorParam = params.regulator === 'ALL' ? undefined : params.regulator;
   const topK = params.topK ?? 7;
 
+  // If explicit general_education mode without a user PDF, use single /ask call cleanly
+  if (params.answerMode === 'general_education' && !params.userDocId && deps.askFn) {
+    onProgress?.({ stage: 'generating', chunks: [], retrievalTimeMs: 0 });
+    try {
+      const eduAnswer = await deps.askFn({
+        question: trimmed,
+        regulator: regulatorParam,
+        include_withdrawn: params.includeWithdrawn,
+        top_k: topK,
+        answer_mode: 'general_education',
+        conversation_history: params.conversationHistory,
+      });
+      const eduState: QueryState = {
+        stage: 'done',
+        chunks: [],
+        retrievalTimeMs: eduAnswer.retrieval_time_ms ?? 0,
+        answer: eduAnswer,
+      };
+      onProgress?.(eduState);
+      return eduState;
+    } catch (err) {
+      const errState: QueryState = {
+        stage: 'error',
+        message: (err as Error)?.message || 'Unable to prepare conceptual explanation.',
+      };
+      onProgress?.(errState);
+      return errState;
+    }
+  }
+
   onProgress?.({ stage: 'retrieving' });
 
   let retrieved: RetrieveResponse;
   try {
-    retrieved = await deps.retrieveFn({
+    const req: RetrieveRequest = {
       question: trimmed,
       regulator: regulatorParam,
       include_withdrawn: params.includeWithdrawn,
       top_k: topK,
-    });
+    };
+    if (params.docType) req.doc_type = params.docType;
+    if (params.userDocId) req.user_doc_id = params.userDocId;
+    if (params.conversationHistory && params.conversationHistory.length > 0) {
+      req.conversation_history = params.conversationHistory;
+    }
+    retrieved = await deps.retrieveFn(req);
   } catch (err) {
     const errState: QueryState = {
       stage: 'error',
@@ -86,6 +130,32 @@ export async function runTwoPhaseQuery(
   const retrievalTimeMs = retrieved.retrieval_time_ms ?? null;
 
   if (chunks.length === 0) {
+    // Allow auto mode conceptual definitions via /ask only if answerMode allows auto
+    if ((params.answerMode ?? 'auto') === 'auto' && !params.userDocId && deps.askFn) {
+      try {
+        const autoRes = await deps.askFn({
+          question: trimmed,
+          regulator: regulatorParam,
+          include_withdrawn: params.includeWithdrawn,
+          top_k: topK,
+          answer_mode: 'auto',
+          conversation_history: params.conversationHistory,
+        });
+        if (autoRes.resolved_mode === 'general_education') {
+          const eduDone: QueryState = {
+            stage: 'done',
+            chunks: [],
+            retrievalTimeMs,
+            answer: autoRes,
+          };
+          onProgress?.(eduDone);
+          return eduDone;
+        }
+      } catch {
+        // Fall through cleanly to honest abstention below
+      }
+    }
+
     const emptyDone: QueryState = {
       stage: 'done',
       chunks: [],
@@ -117,6 +187,9 @@ export async function runTwoPhaseQuery(
       chunks,
       includeWithdrawn: params.includeWithdrawn,
       retrievalTimeMs,
+      userDocId: params.userDocId,
+      answerMode: params.answerMode,
+      conversationHistory: params.conversationHistory,
     },
     deps.generateFn,
     onProgress,
@@ -132,6 +205,9 @@ export async function retryGenerationOnly(
     chunks: ChunkMetadata[];
     includeWithdrawn: boolean;
     retrievalTimeMs: number | null;
+    userDocId?: string | null;
+    answerMode?: AnswerMode;
+    conversationHistory?: ConversationTurn[];
   },
   generateFn: (req: GenerateRequest) => Promise<AskResponse>,
   onProgress?: (state: QueryState) => void,
@@ -145,11 +221,17 @@ export async function retryGenerationOnly(
   });
 
   try {
-    const answer = await generateFn({
+    const genReq: GenerateRequest = {
       question,
       chunk_ids: chunks.map((c) => c.chunk_id),
       include_withdrawn: includeWithdrawn,
-    });
+    };
+    if (params.userDocId) genReq.user_doc_id = params.userDocId;
+    if (params.answerMode && params.answerMode !== 'auto') genReq.answer_mode = params.answerMode;
+    if (params.conversationHistory && params.conversationHistory.length > 0) {
+      genReq.conversation_history = params.conversationHistory;
+    }
+    const answer = await generateFn(genReq);
     const doneState: QueryState = {
       stage: 'done',
       chunks,

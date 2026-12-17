@@ -169,9 +169,9 @@ class BM25Indexer:
             if score <= 0.0:
                 continue
 
-            # Lifecycle filter: exclude withdrawn documents unless explicitly enabled
-            chunk_status = chunk.get("metadata", {}).get("status", "active")
-            if not include_withdrawn and chunk_status == "withdrawn":
+            # Lifecycle filter: exclude withdrawn/superseded documents unless explicitly enabled
+            chunk_status = str(chunk.get("metadata", {}).get("status", "active")).lower()
+            if not include_withdrawn and chunk_status in {"withdrawn", "superseded"}:
                 continue
 
             # Regulator filter

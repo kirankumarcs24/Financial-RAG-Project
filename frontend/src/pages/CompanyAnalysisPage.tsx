@@ -149,14 +149,14 @@ export function CompanyAnalysisPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-obsidian text-sage-body selection:bg-olive/30 selection:text-sage-ink">
+    <div className="min-h-screen flex flex-col overflow-x-hidden bg-obsidian text-sage-body selection:bg-olive/30 selection:text-sage-ink">
       <Navbar
         activeSection="home"
         activeRoute="company"
         onNavigateSection={handleNavigateRegulatorySection}
       />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
+      <main className="flex-1 max-w-5xl w-full min-w-0 mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
         {/* Clear Introduction */}
         <header className="space-y-3 max-w-3xl">
           <p className="text-xs font-medium text-olive-light tracking-wide">
@@ -231,7 +231,7 @@ export function CompanyAnalysisPage() {
 
         {/* Guided User Journey: B -> C -> D -> E -> F */}
         {selectedSymbol && !profileLoading && profileData && (
-          <div className="space-y-8">
+          <div className="space-y-8 min-w-0">
             {/* Simple Quick-Jump Navigation Strip */}
             <nav
               aria-label="Company analysis sections"

@@ -182,10 +182,13 @@ class CompanyRAG:
         dense_indexed = False
         dense_error: Optional[str] = None
         dense_stats: Dict[str, int] = {}
-        if self.dense_indexer is not None and new_children:
+        dense_candidates = [
+            c for c in new_children if not bool((c.get("metadata") or {}).get("skip_dense"))
+        ]
+        if self.dense_indexer is not None and dense_candidates:
             try:
                 self.dense_indexer.index_chunks(
-                    new_children,
+                    dense_candidates,
                     batch_size=4,
                     resume=True,
                     upsert_batch_size=self.upsert_batch_size,
@@ -217,6 +220,8 @@ class CompanyRAG:
             "indexed_children": len(new_children),
             "indexed_parents": new_parents,
             "total_children": len(all_children),
+            "dense_targeted": len(dense_candidates),
+            "dense_skipped": len(new_children) - len(dense_candidates),
             "dense_indexed": dense_indexed,
             "dense_error": dense_error,
             **dense_stats,
@@ -553,27 +558,49 @@ class CompanyRAG:
             + f"\nQuestion: {question}"
         )
 
-        try:
-            resp = generator.client.models.generate_content(
-                model=generator.model_name,
-                contents=prompt,
+        if hasattr(generator, "generate_text"):
+            answer_text, _used_model, err_cat, err_msg = generator.generate_text(
+                prompt,
+                temperature=0.0,
+                use_fallbacks=True,
             )
-            answer_text = (resp.text or "").strip()
-        except Exception as exc:
-            sanitized = sanitize_error_message(
-                str(exc), getattr(generator, "api_key", None)
-            )
-            return CompanyRAGAnswer(
-                question=question,
-                symbol=symbol.upper() if symbol else None,
-                fiscal_year=_normalize_fy(fiscal_year),
-                answer="",
-                retrieved_chunks=chunks,
-                abstained=False,
-                is_fully_verified=False,
-                error=f"Company answer synthesis failed: {sanitized}",
-                warnings=warnings,
-            )
+            if err_msg:
+                return CompanyRAGAnswer(
+                    question=question,
+                    symbol=symbol.upper() if symbol else None,
+                    fiscal_year=_normalize_fy(fiscal_year),
+                    answer="",
+                    retrieved_chunks=chunks,
+                    abstained=False,
+                    is_fully_verified=False,
+                    error=err_msg,
+                    warnings=warnings,
+                )
+        else:
+            from src.generation.generator import classify_gemini_error, _error_tag_for_category
+
+            try:
+                resp = generator.client.models.generate_content(
+                    model=generator.model_name,
+                    contents=prompt,
+                )
+                answer_text = (resp.text or "").strip()
+            except Exception as exc:
+                sanitized = sanitize_error_message(
+                    str(exc), getattr(generator, "api_key", None)
+                )
+                tag = _error_tag_for_category(classify_gemini_error(exc))
+                return CompanyRAGAnswer(
+                    question=question,
+                    symbol=symbol.upper() if symbol else None,
+                    fiscal_year=_normalize_fy(fiscal_year),
+                    answer="",
+                    retrieved_chunks=chunks,
+                    abstained=False,
+                    is_fully_verified=False,
+                    error=f"[{tag}] {sanitized}",
+                    warnings=warnings,
+                )
 
         chunk_map = {c.chunk_id: c for c in chunks}
         citations: List[CompanyAnswerCitation] = []

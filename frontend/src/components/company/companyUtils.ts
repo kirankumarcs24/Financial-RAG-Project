@@ -240,23 +240,112 @@ export function stepCitedPage(
   return next;
 }
 
-/** Format verbose Gemini/API status errors in generated reports/answers into approachable language without hiding real errors. */
-export function formatFriendlyAiNotice(rawError: string): string {
+export type CompanyAiErrorCategory =
+  | 'quota_exhausted'
+  | 'timeout'
+  | 'service_unavailable'
+  | 'configuration'
+  | 'general';
+
+export interface CompanyAiErrorInfo {
+  category: CompanyAiErrorCategory;
+  headline: string;
+  message: string;
+  retryable: boolean;
+}
+
+/**
+ * Inspect Gemini / backend error strings and distinguish quota exhaustion (429),
+ * service unavailability (503), and timeout (504) for clear user guidance.
+ */
+export function categorizeCompanyAiError(rawError: string): CompanyAiErrorInfo {
   const lower = rawError.toLowerCase();
-  if (lower.includes('504') || lower.includes('deadline_exceeded') || lower.includes('timed out')) {
-    return 'The AI summary took too long to respond right now. No AI summary was generated, and the original official report pages remain available below.';
+
+  const segments = lower.split('|').map((s) => s.trim()).filter(Boolean);
+  const lastSegment = segments[segments.length - 1] ?? lower;
+
+  const isConfig =
+    lower.includes('[config_error]') ||
+    lower.includes('missing gemini') ||
+    lower.includes('api_key_invalid') ||
+    lower.includes('invalid api key') ||
+    lower.includes('unauthenticated') ||
+    lower.includes('permission_denied') ||
+    lower.includes('401') ||
+    lower.includes('403');
+
+  if (isConfig) {
+    return {
+      category: 'configuration',
+      headline: 'AI Explanation Unavailable',
+      message:
+        'The AI service configuration is incomplete right now. No AI summary was generated, and all verified figures and original official report pages remain available below.',
+      retryable: false,
+    };
   }
-  if (
+
+  const has429 =
+    lastSegment.includes('429') ||
+    lastSegment.includes('quota_exhausted') ||
+    lastSegment.includes('resource_exhausted') ||
+    lastSegment.includes('quota cooldown') ||
+    lastSegment.includes('requests per day') ||
+    (lower.includes('[429 quota_exhausted]') && !lower.includes('[503') && !lower.includes('[504'));
+
+  if (has429 || lower.includes('quota cooldown active') || lower.includes('paused during quota cooldown')) {
+    return {
+      category: 'quota_exhausted',
+      headline: 'AI Usage Limit Reached Temporarily',
+      message:
+        'The AI explanation limit was reached, so repeated AI requests are paused briefly. No AI summary was generated, and all verified figures and original official report pages remain available below.',
+      retryable: false,
+    };
+  }
+
+  const has504 =
+    lastSegment.includes('[504 timeout]') ||
+    lower.includes('504') ||
+    lower.includes('deadline_exceeded') ||
+    lower.includes('timed out') ||
+    lower.includes('timeout');
+
+  if (has504) {
+    return {
+      category: 'timeout',
+      headline: 'AI Explanation Timed Out',
+      message:
+        'The AI service took too long to respond right now. No AI summary was generated, and all verified figures and original official report pages remain available below.',
+      retryable: true,
+    };
+  }
+
+  const has503 =
+    lastSegment.includes('[503 service_unavailable]') ||
     lower.includes('503') ||
     lower.includes('service unavailable') ||
     lower.includes('high demand') ||
     lower.includes('ai plain-english explanation unavailable') ||
-    lower.includes('ai explanation unavailable')
-  ) {
-    return 'The AI explanation is temporarily unavailable because the service is busy. No AI summary was generated, and the original official report pages remain available below.';
+    lower.includes('ai explanation unavailable');
+
+  if (has503) {
+    return {
+      category: 'service_unavailable',
+      headline: 'AI Service Temporarily Unavailable',
+      message:
+        'The AI explanation service is temporarily unavailable due to high demand. No AI summary was generated, and all verified figures and original official report pages remain available below.',
+      retryable: true,
+    };
   }
-  if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
-    return 'The AI explanation limit was reached temporarily. No AI summary was generated, and the original official report pages remain available below.';
-  }
-  return humanizeFinancialText(rawError);
+
+  return {
+    category: 'general',
+    headline: 'Could Not Prepare AI Explanation',
+    message: humanizeFinancialText(rawError),
+    retryable: true,
+  };
+}
+
+/** Format verbose Gemini/API status errors in generated reports/answers into approachable language without hiding real errors. */
+export function formatFriendlyAiNotice(rawError: string): string {
+  return categorizeCompanyAiError(rawError).message;
 }

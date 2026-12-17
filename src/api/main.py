@@ -21,7 +21,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from src.api.company_router import router as company_router
-from src.api.dependencies import get_generator, get_query_generator, get_retriever
+from src.api.dependencies import (
+    get_generator,
+    get_query_generator,
+    get_retriever,
+    get_user_reg_doc_store,
+)
+from src.api.insurance_router import router as insurance_router
+from src.api.regulatory_router import router as regulatory_router
+from src.regulatory.user_doc_store import InMemoryUserRegDocStore
 from src.api.models import (
     AskRequest,
     AskResponse,
@@ -81,8 +89,8 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type", "Authorization"],
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Content-Type", "Authorization", "X-Admin-Key"],
     )
 
     @app.exception_handler(Exception)
@@ -104,29 +112,45 @@ def create_app() -> FastAPI:
         retriever: HybridRetriever = Depends(get_retriever),
         generator: RegulatoryGenerator = Depends(get_generator),
         query_generator: MultiQueryGenerator = Depends(get_query_generator),
+        user_doc_store: InMemoryUserRegDocStore = Depends(get_user_reg_doc_store),
     ) -> AskResponse:
         """Full RAG pipeline: multi-query RAG-Fusion retrieve, generate grounded answer, validate citations."""
-        return handle_ask(body, retriever, generator, query_generator=query_generator)
+        return handle_ask(
+            body,
+            retriever,
+            generator,
+            query_generator=query_generator,
+            user_doc_store=user_doc_store,
+        )
 
     @app.post("/retrieve", response_model=RetrieveResponse, tags=["Retrieval"])
     def retrieve(
         body: RetrieveRequest,
         retriever: HybridRetriever = Depends(get_retriever),
         query_generator: MultiQueryGenerator = Depends(get_query_generator),
+        user_doc_store: InMemoryUserRegDocStore = Depends(get_user_reg_doc_store),
     ) -> RetrieveResponse:
         """Retrieve regulatory evidence chunks via RAG-Fusion without answer generation."""
-        return handle_retrieve(body, retriever, query_generator=query_generator)
+        return handle_retrieve(
+            body,
+            retriever,
+            query_generator=query_generator,
+            user_doc_store=user_doc_store,
+        )
 
     @app.post("/generate", response_model=AskResponse, tags=["Question Answering"])
     def generate(
         body: GenerateRequest,
         retriever: HybridRetriever = Depends(get_retriever),
         generator: RegulatoryGenerator = Depends(get_generator),
+        user_doc_store: InMemoryUserRegDocStore = Depends(get_user_reg_doc_store),
     ) -> AskResponse:
         """Synthesize a grounded answer from already-retrieved chunk IDs without repeating retrieval."""
-        return handle_generate(body, retriever, generator)
+        return handle_generate(body, retriever, generator, user_doc_store=user_doc_store)
 
     app.include_router(company_router)
+    app.include_router(insurance_router)
+    app.include_router(regulatory_router)
 
     return app
 

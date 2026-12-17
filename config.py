@@ -22,6 +22,8 @@ class DocumentStatus(str, Enum):
     """Status lifecycle for regulatory documents."""
     ACTIVE = "active"
     WITHDRAWN = "withdrawn"
+    SUPERSEDED = "superseded"
+    PROPOSED = "proposed"
 
 
 class Settings(BaseModel):
@@ -45,18 +47,18 @@ class Settings(BaseModel):
     gemini_fallback_models: list[str] = Field(
         default_factory=lambda: [
             m.strip()
-            for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.6-flash,gemini-3.5-flash-lite").split(",")
+            for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-3.6-flash").split(",")
             if m.strip()
         ],
         description="Fallback Gemini models tried only after the primary model exhausts transient retries.",
     )
     gemini_timeout_seconds: float = Field(
-        default_factory=lambda: float(os.getenv("GEMINI_TIMEOUT_SECONDS", "18.0")),
+        default_factory=lambda: float(os.getenv("GEMINI_TIMEOUT_SECONDS", "28.0")),
         ge=1.0,
         description="Per-request HTTP timeout in seconds for Gemini API calls.",
     )
     gemini_total_timeout_seconds: float = Field(
-        default_factory=lambda: float(os.getenv("GEMINI_TOTAL_TIMEOUT_SECONDS", "45.0")),
+        default_factory=lambda: float(os.getenv("GEMINI_TOTAL_TIMEOUT_SECONDS", "60.0")),
         ge=1.0,
         description="Overall generation time budget in seconds across initial attempt, retries, and fallbacks.",
     )
@@ -103,6 +105,50 @@ class Settings(BaseModel):
             "COMPANY_QDRANT_PATH",
             str(BASE_DIR / "data" / "company" / "qdrant_db"),
         )
+    )
+
+    # Isolated Insurance Policy Analysis settings (strictly in-memory per upload)
+    insurance_max_upload_mb: int = Field(
+        default_factory=lambda: min(50, max(1, int(os.getenv("INSURANCE_MAX_UPLOAD_MB", "25")))),
+        ge=1,
+        le=50,
+        description="Maximum allowed uploaded insurance policy PDF size in megabytes.",
+    )
+    insurance_session_ttl_seconds: int = Field(
+        default_factory=lambda: max(300, int(os.getenv("INSURANCE_SESSION_TTL_SECONDS", "3600"))),
+        ge=300,
+        description="In-memory lifetime in seconds for an uploaded insurance policy session.",
+    )
+    insurance_max_sessions: int = Field(
+        default_factory=lambda: min(50, max(2, int(os.getenv("INSURANCE_MAX_SESSIONS", "12")))),
+        ge=2,
+        le=50,
+        description="Maximum concurrent uploaded insurance policy sessions held in memory.",
+    )
+
+    # Expanded Regulatory Source Management & User Regulatory Upload settings
+    regulatory_sources_db_path: str = Field(
+        default_factory=lambda: os.getenv(
+            "REGULATORY_SOURCES_DB_PATH",
+            str(BASE_DIR / "data" / "regulatory_sources.db"),
+        ),
+        description="SQLite metadata & lifecycle registry for official regulatory sources.",
+    )
+    regulatory_admin_key: str = Field(
+        default_factory=lambda: (os.getenv("REGULATORY_ADMIN_KEY") or "").strip(),
+        description="Authorisation key required for /regulatory/admin/* source-management endpoints.",
+    )
+    regulatory_max_upload_mb: int = Field(
+        default_factory=lambda: min(100, max(1, int(os.getenv("REGULATORY_MAX_UPLOAD_MB", "50")))),
+        ge=1,
+        le=100,
+        description="Maximum allowed official regulatory PDF upload or download size in MB.",
+    )
+    regulatory_user_doc_max_upload_mb: int = Field(
+        default_factory=lambda: min(50, max(1, int(os.getenv("REGULATORY_USER_DOC_MAX_UPLOAD_MB", "25")))),
+        ge=1,
+        le=50,
+        description="Maximum allowed isolated user-uploaded regulatory PDF size in MB.",
     )
 
     # Tunable Chunking Parameters (500-800 tokens, 50-100 overlap)

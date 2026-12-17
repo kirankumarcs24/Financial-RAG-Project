@@ -5,6 +5,7 @@ multi-attribute citation validation, withdrawn document safeguards,
 single-flight retry deduplication, bounded jittered backoff, and abstention logic.
 """
 
+import hashlib
 import logging
 import os
 import random
@@ -108,6 +109,90 @@ def is_transient_error(exc: Exception) -> bool:
         return True
 
     return False
+
+
+def classify_gemini_error(exc: Exception) -> str:
+    """Classify a Gemini exception into quota_exhausted, timeout, service_unavailable, configuration, or unknown."""
+    status_code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    err_str = str(exc).lower()
+
+    if status_code in (400, 401, 403, 404) or any(
+        m in err_str
+        for m in (
+            "api_key_invalid",
+            "api key not valid",
+            "invalid api key",
+            "invalid_argument",
+            "permission_denied",
+            "permission denied",
+            "unauthenticated",
+            "model not found",
+            "invalid model",
+            "model is not supported",
+            "unsupported model",
+        )
+    ):
+        return "configuration"
+
+    if status_code == 429 or any(
+        m in err_str
+        for m in (
+            "429",
+            "resource_exhausted",
+            "resource exhausted",
+            "quota exceeded",
+            "rate limit",
+            "too many requests",
+            "free_tier",
+            "free tier",
+        )
+    ):
+        return "quota_exhausted"
+
+    if (
+        status_code == 504
+        or isinstance(exc, TimeoutError)
+        or "timeout" in type(exc).__name__.lower()
+        or any(
+            m in err_str
+            for m in (
+                "504",
+                "deadline_exceeded",
+                "deadline exceeded",
+                "gateway timeout",
+                "timed out",
+                "read operation timed out",
+                "timeout",
+            )
+        )
+    ):
+        return "timeout"
+
+    if status_code in (500, 502, 503) or any(
+        m in err_str
+        for m in (
+            "503",
+            "502",
+            "unavailable",
+            "high demand",
+            "temporarily unavailable",
+            "bad gateway",
+            "connection reset",
+            "connection refused",
+        )
+    ):
+        return "service_unavailable"
+
+    return "unknown"
+
+
+def _error_tag_for_category(category: str) -> str:
+    return {
+        "quota_exhausted": "429 QUOTA_EXHAUSTED",
+        "timeout": "504 TIMEOUT",
+        "service_unavailable": "503 SERVICE_UNAVAILABLE",
+        "configuration": "CONFIG_ERROR",
+    }.get(category, "GEMINI_ERROR")
 
 
 def extract_retry_delay_seconds(exc: Exception) -> Optional[float]:
@@ -236,6 +321,9 @@ class RegulatoryGenerator:
         fallback_models: Optional[List[str]] = None,
         sleep_fn: Optional[Callable[[float], None]] = None,
         jitter_fn: Optional[Callable[[float], float]] = None,
+        quota_cooldown_seconds: Optional[float] = None,
+        max_quota_cooldown_seconds: Optional[float] = None,
+        time_fn: Optional[Callable[[], float]] = None,
     ) -> None:
         """Initialize the RegulatoryGenerator.
 
@@ -312,9 +400,25 @@ class RegulatoryGenerator:
         self.fallback_models = [m for m in raw_fallbacks if m and m != self.model_name]
         self._sleep_fn = sleep_fn if sleep_fn is not None else time.sleep
         self._jitter_fn = jitter_fn
+        self._time_fn = time_fn if time_fn is not None else time.monotonic
+        raw_cooldown = (
+            quota_cooldown_seconds
+            if quota_cooldown_seconds is not None
+            else float(os.getenv("GEMINI_QUOTA_COOLDOWN_SECONDS", "120.0"))
+        )
+        raw_max_cooldown = (
+            max_quota_cooldown_seconds
+            if max_quota_cooldown_seconds is not None
+            else float(os.getenv("GEMINI_MAX_QUOTA_COOLDOWN_SECONDS", "300.0"))
+        )
+        self.quota_cooldown_seconds = max(0.0, float(raw_cooldown))
+        self.max_quota_cooldown_seconds = max(self.quota_cooldown_seconds, float(raw_max_cooldown))
 
         self._inflight_lock = threading.Lock()
         self._inflight_calls: Dict[Tuple[str, Tuple[str, ...], str], _InFlightCall] = {}
+        self._inflight_text_calls: Dict[str, Any] = {}
+        self._cooldown_lock = threading.Lock()
+        self._model_cooldown_until: Dict[str, Tuple[float, str]] = {}
 
         if client is not None:
             self.client = client
@@ -355,6 +459,207 @@ class RegulatoryGenerator:
         else:
             delay = 0.0
         return delay
+
+    def quota_cooldown_remaining(self, model: Optional[str] = None) -> float:
+        """Return remaining cooldown seconds for a model (or 0.0 when active)."""
+        target = model or self.model_name
+        now = self._time_fn()
+        with self._cooldown_lock:
+            entry = self._model_cooldown_until.get(target)
+            if entry is None:
+                return 0.0
+            until_ts, _ = entry
+            if now >= until_ts:
+                self._model_cooldown_until.pop(target, None)
+                return 0.0
+            return round(until_ts - now, 2)
+
+    def is_in_quota_cooldown(self, model: Optional[str] = None) -> bool:
+        """Return True if the specified model is currently paused due to 429 quota exhaustion."""
+        return self.quota_cooldown_remaining(model) > 0.0
+
+    def _cooldown_reason(self, model: str) -> str:
+        with self._cooldown_lock:
+            entry = self._model_cooldown_until.get(model)
+            return entry[1] if entry else "429 RESOURCE_EXHAUSTED"
+
+    def record_model_error(self, model: str, exc: Exception) -> str:
+        """Classify a model error and activate quota cooldown when HTTP 429 occurs."""
+        category = classify_gemini_error(exc)
+        if category == "quota_exhausted" and self.quota_cooldown_seconds > 0:
+            suggested = extract_retry_delay_seconds(exc)
+            duration = self.quota_cooldown_seconds
+            if suggested is not None and suggested > 0:
+                # Honor reasonable retry delays without pausing for 20+ hours on daily hints
+                if suggested <= self.max_quota_cooldown_seconds:
+                    duration = max(min(suggested, self.max_quota_cooldown_seconds), min(30.0, suggested))
+                else:
+                    duration = self.max_quota_cooldown_seconds
+            until_ts = self._time_fn() + duration
+            summary = sanitize_error_message(str(exc), self.api_key)[:180]
+            with self._cooldown_lock:
+                self._model_cooldown_until[model] = (until_ts, summary)
+            logger.warning(
+                "Gemini model '%s' hit 429 quota limit; pausing repeated requests for %.0fs.",
+                model,
+                duration,
+            )
+        return category
+
+    def generate_text(
+        self,
+        prompt: str,
+        *,
+        system_instruction: Optional[str] = None,
+        temperature: float = 0.0,
+        use_fallbacks: bool = True,
+    ) -> Tuple[str, str, Optional[str], Optional[str]]:
+        """Shared grounded text synthesis helper honoring single-flight deduplication, cooldowns, and timeouts.
+
+        Returns `(text, model_used, error_category, sanitized_error)`.
+        """
+        if not self.has_key or self.client is None:
+            return (
+                "",
+                self.model_name,
+                "configuration",
+                "Missing GEMINI_API_KEY configuration.",
+            )
+
+        sig = hashlib.sha256(
+            f"{self.model_name}|{use_fallbacks}|{temperature}|{system_instruction or ''}|{prompt}".encode("utf-8")
+        ).hexdigest()
+
+        is_leader = False
+        with self._inflight_lock:
+            existing = self._inflight_text_calls.get(sig)
+            if existing is None:
+                existing = {"event": threading.Event(), "result": None}
+                self._inflight_text_calls[sig] = existing
+                is_leader = True
+
+        if not is_leader:
+            existing["event"].wait()
+            res = existing.get("result")
+            if res is not None:
+                return res
+
+        try:
+            res = self._generate_text_impl(
+                prompt,
+                system_instruction=system_instruction,
+                temperature=temperature,
+                use_fallbacks=use_fallbacks,
+            )
+            existing["result"] = res
+            return res
+        finally:
+            if is_leader:
+                existing["event"].set()
+                with self._inflight_lock:
+                    self._inflight_text_calls.pop(sig, None)
+
+    def _generate_text_impl(
+        self,
+        prompt: str,
+        *,
+        system_instruction: Optional[str] = None,
+        temperature: float = 0.0,
+        use_fallbacks: bool = True,
+    ) -> Tuple[str, str, Optional[str], Optional[str]]:
+
+        start_time = self._time_fn()
+        candidates = [self.model_name]
+        if use_fallbacks:
+            candidates.extend(m for m in self.fallback_models if m not in candidates)
+
+        errors: List[str] = []
+        last_category: Optional[str] = None
+        used_model = self.model_name
+        all_in_cooldown = True
+
+        for idx, candidate in enumerate(candidates):
+            rem_cool = self.quota_cooldown_remaining(candidate)
+            if rem_cool > 0:
+                errors.append(f"{candidate}: [429 QUOTA_EXHAUSTED] cooldown active ({rem_cool:.0f}s remaining)")
+                last_category = last_category or "quota_exhausted"
+                continue
+
+            all_in_cooldown = False
+            max_attempts_for_model = 1 + self.max_retries if idx == 0 else 1
+            for attempt in range(max_attempts_for_model):
+                remaining_budget = self.total_timeout_seconds - (self._time_fn() - start_time)
+                if remaining_budget < 10.0 and (errors or attempt > 0):
+                    break
+
+                used_model = candidate
+                call_timeout_ms = max(
+                    10_000,
+                    int(min(self.timeout_seconds, max(10.0, remaining_budget)) * 1000),
+                )
+                config = types.GenerateContentConfig(
+                    system_instruction=system_instruction,
+                    temperature=temperature,
+                    http_options=types.HttpOptions(timeout=call_timeout_ms),
+                )
+                try:
+                    resp = self.client.models.generate_content(
+                        model=candidate,
+                        contents=prompt,
+                        config=config,
+                    )
+                    return ((resp.text or "").strip(), candidate, None, None)
+                except Exception as exc:
+                    category = self.record_model_error(candidate, exc)
+                    last_category = category
+                    sanitized = sanitize_error_message(str(exc), self.api_key)
+                    errors.append(f"{candidate}: [{_error_tag_for_category(category)}] {sanitized}")
+
+                    # Never retry 429 quota exhaustion or configuration errors repeatedly
+                    if category in ("quota_exhausted", "configuration"):
+                        break
+
+                    # Bounded retries for temporary 503 / 504 failures
+                    remaining_after = self.total_timeout_seconds - (self._time_fn() - start_time)
+                    if (
+                        category in ("service_unavailable", "timeout")
+                        and attempt + 1 < max_attempts_for_model
+                        and remaining_after > 10.5
+                    ):
+                        delay = self._compute_retry_delay(attempt, exc, remaining_after)
+                        if remaining_after - delay < 10.0:
+                            break
+                        logger.warning(
+                            "Gemini temporary %s (attempt %d/%d, model=%s); retrying in %.2fs...",
+                            category,
+                            attempt + 1,
+                            max_attempts_for_model,
+                            candidate,
+                            delay,
+                        )
+                        if delay > 0:
+                            self._sleep_fn(delay)
+                        continue
+                    break
+
+            if last_category == "configuration":
+                break
+
+        if all_in_cooldown:
+            max_rem = max((self.quota_cooldown_remaining(m) for m in candidates), default=self.quota_cooldown_seconds)
+            return (
+                "",
+                used_model,
+                "quota_exhausted",
+                f"[429 QUOTA_EXHAUSTED] Gemini requests are temporarily paused during quota cooldown (~{max(1, int(max_rem))}s remaining).",
+            )
+
+        return (
+            "",
+            used_model,
+            last_category or "unknown",
+            " | ".join(errors) if errors else "Gemini API generation failed.",
+        )
 
     def generate_answer(
         self,
@@ -421,11 +726,11 @@ class RegulatoryGenerator:
         retrieved_chunks: List[RetrievedChunk],
         retrieved_ids: List[str],
     ) -> RegulatoryAnswer:
-        """Execute grounded generation with bounded retries, fallbacks, and timing."""
-        start_time = time.monotonic()
+        """Execute grounded generation with bounded retries, quota cooldowns, fallbacks, and timing."""
+        start_time = self._time_fn()
 
         def elapsed_ms() -> float:
-            return round((time.monotonic() - start_time) * 1000.0, 2)
+            return round((self._time_fn() - start_time) * 1000.0, 2)
 
         # 1. Check API Key configuration
         if not self.has_key or self.client is None:
@@ -467,7 +772,7 @@ class RegulatoryGenerator:
         prompt = build_generation_prompt(question, retrieved_chunks)
 
         def make_call_config() -> types.GenerateContentConfig:
-            remaining = self.total_timeout_seconds - (time.monotonic() - start_time)
+            remaining = self.total_timeout_seconds - (self._time_fn() - start_time)
             # Google GenAI rejects any deadline shorter than 10s with 400 INVALID_ARGUMENT
             call_timeout_ms = max(10_000, int(min(self.timeout_seconds, max(10.0, remaining)) * 1000))
             return types.GenerateContentConfig(
@@ -481,86 +786,112 @@ class RegulatoryGenerator:
         used_model = self.model_name
         total_attempts = 1 + self.max_retries
         retries_used = 0
+        primary_cooldown_rem = self.quota_cooldown_remaining(self.model_name)
 
-        for attempt in range(total_attempts):
-            remaining_before_call = self.total_timeout_seconds - (time.monotonic() - start_time)
-            if attempt > 0 and remaining_before_call < 10.0:
-                logger.warning(
-                    "Stopping retries before attempt %d/%d due to remaining budget < 10s (total=%.1fs)",
-                    attempt + 1,
-                    total_attempts,
-                    self.total_timeout_seconds,
-                )
-                break
-
-            try:
-                response = self.client.models.generate_content(
-                    model=self.model_name,
-                    contents=prompt,
-                    config=make_call_config(),
-                )
-                raw_answer = (response.text or "").strip()
-                last_exc = None
-                if attempt > 0:
-                    logger.info(
-                        "Gemini API generation succeeded on retry attempt %d/%d (elapsed=%.1f ms)",
-                        attempt,
-                        self.max_retries,
-                        elapsed_ms(),
-                    )
-                break
-            except Exception as exc:
-                last_exc = exc
-                is_transient = is_transient_error(exc)
-                sanitized_msg = sanitize_error_message(str(exc), self.api_key)
-                remaining_budget = self.total_timeout_seconds - (time.monotonic() - start_time)
-
-                if is_transient and attempt < self.max_retries and remaining_budget > 10.5:
-                    suggested_hint = extract_retry_delay_seconds(exc)
-                    if suggested_hint is not None and suggested_hint > 60.0:
-                        logger.warning(
-                            "API suggested retry delay %.1fs exceeds short-retry threshold; skipping further retries on '%s'.",
-                            suggested_hint,
-                            self.model_name,
-                        )
-                        break
-                    delay = self._compute_retry_delay(attempt, exc, remaining_budget)
-                    if remaining_budget - delay < 10.0:
-                        logger.warning(
-                            "Remaining timeout budget (%.2fs) insufficient for >=10s Gemini deadline; stopping retries.",
-                            remaining_budget,
-                        )
-                        break
-                    retries_used += 1
+        if primary_cooldown_rem > 0:
+            last_exc = RuntimeError(
+                f"429 RESOURCE_EXHAUSTED: Quota cooldown active for '{self.model_name}' "
+                f"({primary_cooldown_rem:.0f}s remaining)."
+            )
+            logger.info(
+                "Skipping Gemini primary model '%s' during quota cooldown (%.1fs remaining).",
+                self.model_name,
+                primary_cooldown_rem,
+            )
+        else:
+            for attempt in range(total_attempts):
+                remaining_before_call = self.total_timeout_seconds - (self._time_fn() - start_time)
+                if attempt > 0 and remaining_before_call < 10.0:
                     logger.warning(
-                        "Gemini API transient error (attempt %d/%d, model=%s): %s. Retrying in %.2fs...",
+                        "Stopping retries before attempt %d/%d due to remaining budget < 10s (total=%.1fs)",
                         attempt + 1,
                         total_attempts,
-                        self.model_name,
-                        sanitized_msg,
-                        delay,
+                        self.total_timeout_seconds,
                     )
-                    if delay > 0:
-                        self._sleep_fn(delay)
-                    continue
-                else:
-                    if is_transient:
-                        logger.error(
-                            "Gemini API transient error persisted after %d retries (%d attempts, elapsed=%.1f ms): %s",
-                            retries_used,
-                            attempt + 1,
+                    break
+
+                try:
+                    response = self.client.models.generate_content(
+                        model=self.model_name,
+                        contents=prompt,
+                        config=make_call_config(),
+                    )
+                    raw_answer = (response.text or "").strip()
+                    last_exc = None
+                    if attempt > 0:
+                        logger.info(
+                            "Gemini API generation succeeded on retry attempt %d/%d (elapsed=%.1f ms)",
+                            attempt,
+                            self.max_retries,
                             elapsed_ms(),
-                            sanitized_msg,
-                        )
-                    else:
-                        logger.error(
-                            "Gemini API non-retryable error (attempt %d/%d, elapsed=%.1f ms): %s",
-                            attempt + 1,
-                            total_attempts,
-                            elapsed_ms(),
-                            sanitized_msg,
                         )
                     break
+                except Exception as exc:
+                    last_exc = exc
+                    is_transient = is_transient_error(exc)
+                    sanitized_msg = sanitize_error_message(str(exc), self.api_key)
+                    remaining_budget = self.total_timeout_seconds - (self._time_fn() - start_time)
+
+                    if is_transient and attempt < self.max_retries and remaining_budget > 10.5:
+                        lower_sanitized = sanitized_msg.lower()
+                        is_daily_quota = any(
+                            m in lower_sanitized
+                            for m in ("requests per day", "perday", "free_tier", "free tier", "generatecontent")
+                        )
+                        if is_daily_quota and classify_gemini_error(exc) == "quota_exhausted":
+                            logger.warning(
+                                "Daily/free-tier quota exhausted on '%s'; skipping repeated 429 retries.",
+                                self.model_name,
+                            )
+                            break
+                        suggested_hint = extract_retry_delay_seconds(exc)
+                        if suggested_hint is not None and suggested_hint > 60.0:
+                            logger.warning(
+                                "API suggested retry delay %.1fs exceeds short-retry threshold; skipping further retries on '%s'.",
+                                suggested_hint,
+                                self.model_name,
+                            )
+                            break
+                        delay = self._compute_retry_delay(attempt, exc, remaining_budget)
+                        if remaining_budget - delay < 10.0:
+                            logger.warning(
+                                "Remaining timeout budget (%.2fs) insufficient for >=10s Gemini deadline; stopping retries.",
+                                remaining_budget,
+                            )
+                            break
+                        retries_used += 1
+                        logger.warning(
+                            "Gemini API transient error (attempt %d/%d, model=%s): %s. Retrying in %.2fs...",
+                            attempt + 1,
+                            total_attempts,
+                            self.model_name,
+                            sanitized_msg,
+                            delay,
+                        )
+                        if delay > 0:
+                            self._sleep_fn(delay)
+                        continue
+                    else:
+                        if is_transient:
+                            logger.error(
+                                "Gemini API transient error persisted after %d retries (%d attempts, elapsed=%.1f ms): %s",
+                                retries_used,
+                                attempt + 1,
+                                elapsed_ms(),
+                                sanitized_msg,
+                            )
+                        else:
+                            logger.error(
+                                "Gemini API non-retryable error (attempt %d/%d, elapsed=%.1f ms): %s",
+                                attempt + 1,
+                                total_attempts,
+                                elapsed_ms(),
+                                sanitized_msg,
+                            )
+                        break
+
+            if last_exc is not None:
+                self.record_model_error(self.model_name, last_exc)
 
         # If the primary model exhausted retries on a transient error (e.g. 503 high demand),
         # try configured fallback models once each while sufficient budget remains.
@@ -570,7 +901,13 @@ class RegulatoryGenerator:
 
         if last_exc is not None and is_transient_error(last_exc) and self.fallback_models:
             for fb_model in self.fallback_models:
-                remaining_for_fb = self.total_timeout_seconds - (time.monotonic() - start_time)
+                fb_cooldown = self.quota_cooldown_remaining(fb_model)
+                if fb_cooldown > 0:
+                    attempt_errors.append(
+                        f"{fb_model}: [429 QUOTA_EXHAUSTED] quota cooldown active ({fb_cooldown:.0f}s remaining)"
+                    )
+                    continue
+                remaining_for_fb = self.total_timeout_seconds - (self._time_fn() - start_time)
                 if remaining_for_fb < 10.0:
                     logger.warning(
                         "Skipping fallback Gemini model '%s' (remaining budget %.2fs < 10.0s minimum API deadline).",
@@ -595,6 +932,7 @@ class RegulatoryGenerator:
                     break
                 except Exception as fb_exc:
                     last_exc = fb_exc
+                    self.record_model_error(fb_model, fb_exc)
                     sanitized_fb = sanitize_error_message(str(fb_exc), self.api_key)
                     attempt_errors.append(f"{fb_model}: {sanitized_fb}")
                     logger.warning(
@@ -613,15 +951,21 @@ class RegulatoryGenerator:
                 if len(attempt_errors) > 1
                 else sanitize_error_message(str(last_exc), self.api_key)
             )
+            err_cat = classify_gemini_error(last_exc)
             is_transient = is_transient_error(last_exc)
 
-            if is_transient and self.max_retries > 0:
+            if err_cat == "quota_exhausted":
+                err_prefix = "Gemini API quota limit reached (429 RESOURCE_EXHAUSTED)"
+            elif is_transient and self.max_retries > 0:
                 err_prefix = f"Gemini API temporarily unavailable after {retries_used} retries"
             else:
                 err_prefix = "Gemini API call failed"
 
             warning_msg = (
-                "Answer generation could not complete due to temporary AI model unavailability, "
+                "Answer generation is temporarily paused due to Gemini quota limits, "
+                "but relevant regulatory evidence chunks were successfully retrieved."
+                if err_cat == "quota_exhausted"
+                else "Answer generation could not complete due to temporary AI model unavailability, "
                 "but relevant regulatory evidence chunks were successfully retrieved."
                 if is_transient
                 else "Answer generation failed, but relevant regulatory evidence chunks were successfully retrieved."

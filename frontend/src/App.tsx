@@ -5,6 +5,8 @@ import { AskPage } from './pages/AskPage';
 import { DocumentLibraryPage } from './pages/DocumentLibraryPage';
 import { AboutPage } from './pages/AboutPage';
 import { CompanyAnalysisPage } from './pages/CompanyAnalysisPage';
+import { InsuranceAnalysisPage } from './pages/InsuranceAnalysisPage';
+import { SourceManagerPage } from './pages/SourceManagerPage';
 
 export default function App() {
   return (
@@ -15,6 +17,8 @@ export default function App() {
         <Route path="/library" element={<DocumentLibraryPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/company" element={<CompanyAnalysisPage />} />
+        <Route path="/insurance" element={<InsuranceAnalysisPage />} />
+        <Route path="/admin/sources" element={<SourceManagerPage />} />
         <Route path="/how-it-works" element={<Navigate to="/#about" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

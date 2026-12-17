@@ -25,11 +25,23 @@ class CompanyDataAvailability(BaseModel):
     financial_data_available: bool = False
     annual_reports_indexed: bool = False
     announcements_available: bool = False
+    partial_report_coverage: bool = False
+    processing_required: bool = False
     last_available_fiscal_year: Optional[str] = None
     financial_years_count: int = 0
     needs_review_count: int = 0
     indexed_documents_count: int = 0
     announcements_count: int = 0
+    bm25_pages_indexed: int = 0
+    dense_pages_indexed: int = 0
+    total_report_pages: int = 0
+    availability_stage: Literal[
+        "profile_only",
+        "financials_only",
+        "partial_coverage",
+        "indexed",
+        "processing_required",
+    ] = "profile_only"
 
 
 class CompanyProfile(BaseModel):
@@ -200,6 +212,9 @@ class CompanyDocumentRecord(BaseModel):
     download_note: Optional[str] = None
     file_sha256: Optional[str] = None
     page_count: Optional[int] = None
+    bm25_pages_indexed: Optional[int] = None
+    dense_pages_indexed: Optional[int] = None
+    coverage_type: Optional[str] = None
 
 
 class AcquisitionRecord(BaseModel):

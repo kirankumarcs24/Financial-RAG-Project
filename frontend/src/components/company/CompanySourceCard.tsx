@@ -83,7 +83,7 @@ export function CompanySourceCard({
   return (
     <div
       id={anchorId}
-      className={`rounded-xl border transition-colors ${
+      className={`min-w-0 rounded-xl border transition-colors ${
         isHighlighted ? 'bg-olive-wash border-olive' : 'bg-obsidian border-[#242820]'
       }`}
     >
@@ -91,9 +91,9 @@ export function CompanySourceCard({
         type="button"
         onClick={onToggle}
         aria-expanded={isExpanded}
-        className="w-full text-left px-4 py-3 flex items-start justify-between gap-3"
+        className="w-full text-left px-4 py-3 flex items-start justify-between gap-3 min-w-0"
       >
-        <div className="space-y-0.5 min-w-0">
+        <div className="space-y-0.5 min-w-0 flex-1">
           <p className="text-xs sm:text-sm font-medium text-sage-ink flex flex-wrap items-center gap-x-2 gap-y-1">
             {citationLabel && (
               <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-charcoal border border-[#303629] text-[11px] font-mono text-olive-light">
@@ -282,7 +282,7 @@ export function CompanySourceCard({
                   {chunk.kv_evidence.map((kv, i) => (
                     <li
                       key={i}
-                      className="px-2 py-0.5 rounded bg-obsidian border border-[#303629] font-mono text-sage-support"
+                      className="px-2 py-0.5 rounded bg-obsidian border border-[#303629] font-mono text-sage-support break-words max-w-full"
                     >
                       {kv}
                     </li>

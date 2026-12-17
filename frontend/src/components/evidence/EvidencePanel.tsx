@@ -24,7 +24,10 @@ function SourceCard({
   const [expanded, setExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
-  const isWithdrawn = chunk.status === 'withdrawn';
+  const st = (chunk.status || 'active').toLowerCase();
+  const isWithdrawn = st === 'withdrawn' || st === 'superseded';
+  const isProposed = st === 'proposed';
+  const isUserDoc = chunk.source_origin === 'user_uploaded' || st === 'user_provided';
 
   useEffect(() => {
     setExpanded((prev) =>
@@ -110,11 +113,26 @@ function SourceCard({
               className={`px-1.5 py-0.5 rounded-sm border ${
                 isWithdrawn
                   ? 'bg-obsidian border-warning-border text-warning-text'
+                  : isUserDoc
+                  ? 'bg-charcoal border-olive/40 text-olive-light'
+                  : isProposed
+                  ? 'bg-charcoal border-charcoal-line text-sage-support'
                   : 'bg-olive-wash border-olive/40 text-olive-light'
               }`}
             >
-              {isWithdrawn ? 'Old / Withdrawn Rule' : 'Current Active Rule'}
+              {isWithdrawn
+                ? 'Old / Withdrawn Rule'
+                : isUserDoc
+                ? 'User-Provided PDF (Unverified)'
+                : isProposed
+                ? 'Proposed / Draft Rule'
+                : 'Current Active Rule'}
             </span>
+            {chunk.publication_date && (
+              <span className="text-sage-dim font-mono text-[10px]">
+                Issued {chunk.publication_date}
+              </span>
+            )}
             {chunk.reference_number && (
               <span className="text-sage-dim font-mono text-[10px] truncate max-w-[220px]">
                 {chunk.reference_number}
